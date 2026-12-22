@@ -23,6 +23,13 @@ jobs:
           sudo apt-get install -y -qq clang-18 lld-18 llvm-18 unzip libncurses6
           echo "/usr/lib/llvm-18/bin" >> $GITHUB_PATH
 
+      - name: Install libssl 1.1 (needed by PkgTool's .NET runtime)
+        run: |
+          DEB=$(curl -s http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/ | grep -o 'libssl1\.1_1\.1\.1f-1ubuntu2[^"]*_amd64\.deb' | sort -uV | tail -1)
+          echo "using $DEB"
+          curl -sfL -o /tmp/libssl.deb "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/$DEB"
+          sudo dpkg -i /tmp/libssl.deb
+
       # ---------- OpenOrbis toolchain, built from source once and cached ----------
       - name: Restore OpenOrbis toolchain
         id: cache-oo
