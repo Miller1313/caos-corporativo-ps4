@@ -1,0 +1,133 @@
+name: Build PS4 pkg
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      OO_PS4_TOOLCHAIN: ${{ github.workspace }}/oosdk
+    steps:
+      - name: Checkout game
+        uses: actions/checkout@v4
+
+      - name: Install LLVM 18
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang-18 lld-18 llvm-18 unzip libncurses6
+          echo "/usr/lib/llvm-18/bin" >> $GITHUB_PATH
+
+      # ---------- OpenOrbis toolchain, built from source once and cached ----------
+      - name: Restore OpenOrbis toolchain
+        id: cache-oo
+        uses: actions/cache/restore@v4
+        with:
+          path: oosdk
+          key: oosdk-v0.5.4-llvm18-r2
+
+      - name: Checkout OpenOrbis toolchain
+        if: steps.cache-oo.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: OpenOrbis/OpenOrbis-PS4-Toolchain
+          ref: v0.5.4
+          path: oosdk
+
+      - name: Checkout toolchain dependencies
+        if: steps.cache-oo.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/OpenOrbis/musl.git oodeps/musl
+          git clone --depth 1 https://github.com/OpenOrbis/create-fself.git oodeps/create-fself
+          git clone --depth 1 https://github.com/OpenOrbis/orbis-lib-gen.git oodeps/orbis-lib-gen
+          git clone --depth 1 --branch 5.05 https://github.com/idc/ps4libdoc.git oodeps/orbis-lib-gen/ps4libdoc
+
+      - name: Build musl
+        if: steps.cache-oo.outputs.cache-hit != 'true'
+        working-directory: oodeps/musl
+        run: |
+          mkdir ps4
+          ./configure --target=x86_64-scei-ps4 --disable-shared CC="clang" \
+            CFLAGS="-fPIC -DPS4 -D_LIBUNWIND_IS_BAREMETAL=1" --prefix=./ps4
+          make -j4
+          make install
+          cp -r ps4/include/* $OO_PS4_TOOLCHAIN/include/
+          cp -r ps4/lib/* $OO_PS4_TOOLCHAIN/lib/
+
+      - name: Setup Go
+        if: steps.cache-oo.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.17'
+
+      - name: Build create-fself
+        if: steps.cache-oo.outputs.cache-hit != 'true'
+        working-directory: oodeps/create-fself/cmd/create-fself
+        run: |
+          mkdir -p $OO_PS4_TOOLCHAIN/bin/linux
+          go build -o $OO_PS4_TOOLCHAIN/bin/linux/create-fself -modfile=go-linux.mod
+
+      - name: Build library stubs
+        if: steps.cache-oo.outputs.cache-hit != 'true'
+        working-directory: oodeps/orbis-lib-gen
+        run: |
+          python3 generate.py ps4libdoc/system/common/lib
+          python3 gen_makefile.py
+          (cd build && make -j4)
+          rm -f build/out/libc.so
+          cp -r build/out/* $OO_PS4_TOOLCHAIN/lib/
+
+      - name: Download libc++ and PkgTool
+        if: steps.cache-oo.outputs.cache-hit != 'true'
+        working-directory: oosdk
+        run: |
+          curl -sfL https://github.com/OpenOrbis/llvm-project/releases/latest/download/libcxx-full.tar.gz | tar xz -C ./
+          curl -sfL -o /tmp/pkgtool.zip https://github.com/maxton/LibOrbisPkg/releases/latest/download/PkgTool.Core-linux-x64-0.2.231.zip
+          unzip -o /tmp/pkgtool.zip -d bin/linux
+          chmod +x -R bin/
+
+      - name: Finish toolchain (crt, compiler-rt, system modules)
+        if: steps.cache-oo.outputs.cache-hit != 'true'
+        run: |
+          cd $OO_PS4_TOOLCHAIN/src/crt && clang crtlib.c -fPIC -c -o ../../lib/crtlib.o
+          cd $OO_PS4_TOOLCHAIN/lib
+          printf "CREATE libcM.a\nADDLIB libc.a\nADDLIB libclang_rt.builtins-x86_64.a\nSAVE\nEND\n" > mri.txt
+          llvm-ar -M < mri.txt && rm mri.txt libc.a && mv libcM.a libc.a
+          cd $OO_PS4_TOOLCHAIN/src/modules && bash build-and-copy.sh
+          ls $OO_PS4_TOOLCHAIN/samples/hello_world/sce_module $OO_PS4_TOOLCHAIN/bin/linux
+
+      - name: Save OpenOrbis toolchain
+        if: steps.cache-oo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: oosdk
+          key: oosdk-v0.5.4-llvm18-r2
+
+      # ---------- the game ----------
+      - name: Build Caos Corporativo
+        run: |
+          export CAOS_VERSION=$(printf "01.%02d" $(( ${{ github.run_number }} % 100 )))
+          python3 tools/build.py
+          mkdir -p release
+          cp build/*.pkg release/CaosCorporativo-PS4-build-${{ github.run_number }}.pkg
+          ls -la release
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CaosCorporativo-PS4-build-${{ github.run_number }}
+          path: release/*.pkg
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Caos Corporativo PS4 — build ${{ github.run_number }}
+          body: |
+            Instalar en una PS4 con GoldHEN: copia el .pkg a un pendrive (exFAT) y abre el Package Installer de GoldHEN.
+          files: release/*.pkg

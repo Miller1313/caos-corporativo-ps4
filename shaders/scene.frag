@@ -1,0 +1,60 @@
+// Lighting: sun with soft shadows, sky/floor ambient, specular shine, rim light, fog,
+// tone mapping and gamma. Everything is written out in main() on purpose: the PS4GL
+// shader translator handles one function best.
+uniform sampler2D u_tex;
+uniform sampler2D u_shadow;
+uniform vec4 u_color;      // rgb: tint, a: 1
+uniform vec4 u_mat;        // x: shine strength, y: shininess, z: emissive, w: reflect floor
+uniform vec4 u_sunDir;     // xyz: direction towards the sun
+uniform vec4 u_sunColor;   // rgb: sun colour * intensity
+uniform vec4 u_camPos;     // xyz: camera position
+uniform vec4 u_shadowInfo; // x: 1/size, y: bias
+varying vec4 v_world;
+varying vec4 v_normal;
+varying vec4 v_uv;
+varying vec4 v_shadow;
+
+void main()
+{
+	vec3 n = normalize(v_normal.xyz);
+	vec3 l = u_sunDir.xyz;
+	vec3 v = normalize(u_camPos.xyz - v_world.xyz);
+	vec3 h = normalize(l + v);
+
+	vec4 texel = texture2D(u_tex, v_uv.xy);
+	vec3 albedo = texel.xyz * texel.xyz * u_color.xyz;
+
+	// shadow: four taps, depth decoded from RGBA8
+	vec3 sc = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;
+	float d0 = dot(texture2D(u_shadow, sc.xy + vec2(-0.5, -0.5) * u_shadowInfo.x), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603));
+	float d1 = dot(texture2D(u_shadow, sc.xy + vec2(0.5, -0.5) * u_shadowInfo.x), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603));
+	float d2 = dot(texture2D(u_shadow, sc.xy + vec2(-0.5, 0.5) * u_shadowInfo.x), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603));
+	float d3 = dot(texture2D(u_shadow, sc.xy + vec2(0.5, 0.5) * u_shadowInfo.x), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603));
+	float z = sc.z - u_shadowInfo.y;
+	float lit = (step(z, d0) + step(z, d1) + step(z, d2) + step(z, d3)) * 0.25;
+	float inside = step(0.0, sc.x) * step(sc.x, 1.0) * step(0.0, sc.y) * step(sc.y, 1.0);
+	lit = mix(1.0, lit, inside);
+
+	float ndl = max(dot(n, l), 0.0);
+	float spec = pow(max(dot(n, h), 0.0), u_mat.y) * u_mat.x * (u_mat.y + 8.0) * 0.04;
+	float fres = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+
+	vec3 skyAmb = vec3(0.55, 0.62, 0.72);
+	vec3 groundAmb = vec3(0.30, 0.26, 0.22);
+	vec3 amb = mix(groundAmb, skyAmb, n.y * 0.5 + 0.5) * 0.55;
+
+	vec3 c = albedo * (amb + u_sunColor.xyz * ndl * lit);
+	c = c + u_sunColor.xyz * spec * lit * ndl;
+	c = c + skyAmb * fres * (0.08 + u_mat.x * 0.35);
+	c = c + albedo * u_mat.z * 4.0;
+
+	// soft distance fog (big office hall)
+	float dist = length(u_camPos.xyz - v_world.xyz);
+	float fog = clamp((dist - 18.0) * 0.02, 0.0, 0.45);
+	c = mix(c, vec3(0.62, 0.66, 0.72), fog);
+
+	// filmic-ish tone mapping and gamma
+	c = c / (c + vec3(0.75, 0.75, 0.75)) * 1.45;
+	c = sqrt(max(c, vec3(0.0, 0.0, 0.0)));
+	gl_FragColor = vec4(c, 1.0);
+}
