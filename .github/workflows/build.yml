@@ -23,13 +23,6 @@ jobs:
           sudo apt-get install -y -qq clang-18 lld-18 llvm-18 unzip libncurses6
           echo "/usr/lib/llvm-18/bin" >> $GITHUB_PATH
 
-      - name: Install libssl 1.1 (needed by PkgTool's .NET runtime)
-        run: |
-          DEB=$(curl -s http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/ | grep -o 'libssl1\.1_1\.1\.1f-1ubuntu2[^"]*_amd64\.deb' | sort -uV | tail -1)
-          echo "using $DEB"
-          curl -sfL -o /tmp/libssl.deb "http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/$DEB"
-          sudo dpkg -i /tmp/libssl.deb
-
       # ---------- OpenOrbis toolchain, built from source once and cached ----------
       - name: Restore OpenOrbis toolchain
         id: cache-oo
@@ -114,6 +107,19 @@ jobs:
         with:
           path: oosdk
           key: oosdk-v0.5.4-llvm18-r2
+
+      # PkgTool runs on an old .NET runtime that needs libssl 1.1, which current Ubuntu no
+      # longer has. The official OpenOrbis Docker image (Ubuntu 20.04) has it, so PkgTool runs there.
+      - name: Run PkgTool through the OpenOrbis Docker image
+        run: |
+          docker pull -q openorbisofficial/toolchain:latest
+          mv $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core.local 2>/dev/null || true
+          cat > $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core <<'SH'
+          #!/bin/bash
+          exec docker run --rm -u "$(id -u):$(id -g)" -e DOTNET_CLI_HOME=/tmp -v /home/runner/work:/home/runner/work -w "$PWD" \
+            openorbisofficial/toolchain:latest /lib/OpenOrbisSDK/bin/linux/PkgTool.Core "$@"
+          SH
+          chmod +x $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core
 
       # ---------- the game ----------
       - name: Build Caos Corporativo
