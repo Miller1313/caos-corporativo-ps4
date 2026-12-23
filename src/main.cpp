@@ -44,7 +44,7 @@ struct DrawItem
 static std::vector<DrawItem> s_static;
 static uint32_t s_maskSport = 0xFFFFFFFFu, s_maskArena = 0xFFFFFFFFu;
 static bool s_roof = false;
-enum { ARENA_OFFICE, ARENA_ROOFTOP, ARENA_SERVERS, ARENA_CAFE, ARENA_PARKING, ARENA_MERIDA, ARENA_COUNT };
+enum { ARENA_OFFICE, ARENA_ROOFTOP, ARENA_SERVERS, ARENA_CAFE, ARENA_PARKING, ARENA_MERIDA, ARENA_PARK, ARENA_COUNT };
 #define SPORT_BIT( s ) ( 1u << ( s ) )
 #define ARENA_BIT( a ) ( 1u << ( a ) )
 
@@ -265,7 +265,12 @@ static void BuildArena()
 		MeshData d;
 		PLACE( d, AddPlane( FIELD_HALF_X * 2, FIELD_HALF_Z * 2, 1, 1 ), Translate( 0, 0.01f, 0 ) );
 		s_maskArena = 0xFFFFFFFFu;
-		s_maskSport = SPORT_BIT( SPORT_FOOTBALL ) | SPORT_BIT( SPORT_HANDBALL ) | SPORT_BIT( SPORT_DODGEBALL ) | SPORT_BIT( SPORT_RACE ) |
+		if ( s_tex.futbol )
+		{
+			s_maskSport = SPORT_BIT( SPORT_FOOTBALL );
+			AddStatic( d, Mat( s_tex.futbol, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
+		}
+		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | SPORT_BIT( SPORT_HANDBALL ) | SPORT_BIT( SPORT_DODGEBALL ) | SPORT_BIT( SPORT_RACE ) |
 		              SPORT_BIT( SPORT_FLAG ) | SPORT_BIT( SPORT_BOWLING ) | SPORT_BIT( SPORT_ROYALE );
 		AddStatic( d, Mat( s_tex.carpet, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		s_maskSport = SPORT_BIT( SPORT_HOCKEY );
@@ -345,6 +350,20 @@ static void BuildArena()
 		AddStatic( stripe, Mat( s_tex.white, Vec3( 0.1f, 0.35f, 0.85f ), 0.7f, 80 ), true );
 	}
 	s_maskSport = SPORT_BIT( SPORT_FOOTBALL ) | SPORT_BIT( SPORT_HOCKEY ) | SPORT_BIT( SPORT_HANDBALL );
+	if ( const Model *goal = GetProp( "porteria" ) )
+	{
+		// the model opens towards -X and its width runs along Z: stretch it to the goal of the game
+		uint32_t keepArena = s_maskArena;
+		s_maskArena = 0xFFFFFFFFu;
+		Vec3 lo = goal->bmin, hi = goal->bmax;
+		Mat4 centre = Translate( -( lo.x + hi.x ) * 0.5f, -lo.y, -( lo.z + hi.z ) * 0.5f );
+		Mat4 fit = Scale( GOAL_DEPTH / fmaxf( hi.x - lo.x, 1e-4f ), GOAL_H / fmaxf( hi.y - lo.y, 1e-4f ), GOAL_HALF_W * 2.1f / fmaxf( hi.z - lo.z, 1e-4f ) );
+		for ( int s = -1; s <= 1; s += 2 )
+			PlaceProp( goal, Mul( Mul( Translate( s * ( FIELD_HALF_X + GOAL_DEPTH * 0.5f ), 0, 0 ), RotY( s > 0 ? 0.0f : 3.14159265f ) ), Mul( fit, centre ) ), true );
+		FlushProps();
+		s_maskArena = keepArena;
+	}
+	else
 	{	// goals: shiny white metal frames
 		MeshData d;
 		const float r = 0.07f;
@@ -821,6 +840,52 @@ static void BuildMerida()
 	s_maskArena = 0xFFFFFFFFu;
 }
 
+// Parque del Bosque: grass, dirt paths, a lake, forest and rocky mountains (objects from assets/escenarios/parque.txt)
+static void BuildPark()
+{
+	s_maskArena = ARENA_BIT( ARENA_PARK );
+	s_maskSport = 0xFFFFFFFFu;
+	{
+		MeshData grass, paths, lake, shore;
+		PLACE( grass, AddPlane( 240, 240, 80, 80 ), Translate( 0, -0.06f, 0 ) );
+		// dirt ring around the court and the trails that leave it
+		PLACE( paths, AddPlane( 37, 2.2f, 18.5f, 1.1f ), Translate( 0, -0.04f, -10.6f ) );
+		PLACE( paths, AddPlane( 37, 2.2f, 18.5f, 1.1f ), Translate( 0, -0.04f, 10.6f ) );
+		PLACE( paths, AddPlane( 2.2f, 23, 1.1f, 11.5f ), Translate( -17.4f, -0.04f, 0 ) );
+		PLACE( paths, AddPlane( 2.2f, 23, 1.1f, 11.5f ), Translate( 17.4f, -0.04f, 0 ) );
+		PLACE( paths, AddPlane( 2.2f, 16, 1.1f, 8 ), Translate( 0.5f, -0.04f, -19.5f ) );
+		PLACE( paths, AddPlane( 2.2f, 16, 1.1f, 8 ), Translate( 0.5f, -0.04f, 19.5f ) );
+		PLACE( paths, AddPlane( 22, 2.2f, 11, 1.1f ), Translate( -29.5f, -0.04f, 1.5f ) );
+		PLACE( paths, AddPlane( 18, 2.2f, 9, 1.1f ), Translate( 27.5f, -0.04f, 1.5f ) );
+		// the lake: water a little below the grass, with a dark muddy shore around it
+		PLACE( shore, AddCylinder( 1.0f, 0.02f, 48 ), Mul( Translate( 27, -0.075f, -12.5f ), Scale( 10.8f, 1, 9.3f ) ) );
+		PLACE( lake, AddCylinder( 1.0f, 0.02f, 48 ), Mul( Translate( 27, -0.05f, -12.5f ), Scale( 10.0f, 1, 8.5f ) ) );
+		AddStatic( grass, Mat( s_tex.grama ? s_tex.grama : s_tex.carpet, s_tex.grama ? Vec3( 1, 1, 1 ) : Vec3( 0.35f, 0.55f, 0.25f ), 0.05f, 8 ), false );
+		AddStatic( paths, Mat( s_tex.tierra ? s_tex.tierra : s_tex.floorTile, s_tex.tierra ? Vec3( 1, 1, 1 ) : Vec3( 0.6f, 0.45f, 0.3f ), 0.05f, 8 ), false );
+		AddStatic( shore, Mat( s_tex.tierra ? s_tex.tierra : s_tex.floorTile, Vec3( 0.55f, 0.5f, 0.45f ), 0.1f, 10, 0, 6, 6 ), false );
+		AddStatic( lake, Mat( s_tex.agua ? s_tex.agua : s_tex.white, s_tex.agua ? Vec3( 0.75f, 0.9f, 1.0f ) : Vec3( 0.25f, 0.5f, 0.7f ), 1.0f, 160, 0.05f, 5, 5 ), false );
+	}
+	LoadLayout( "parque" );
+	{	// rocky mountains behind the forest, to the north and west
+		MeshData hills, rock, snow;
+		srand( 11 );
+		for ( int k = 0; k < 12; k++ )
+		{
+			float a = -3.3f + k * 0.26f;
+			float dist = 90.0f + ( rand() % 200 ) * 0.1f;
+			float r = 20.0f + ( rand() % 120 ) * 0.1f, h = 26.0f + ( rand() % 280 ) * 0.1f;
+			Vec3 c( cosf( a ) * dist, -2.0f, sinf( a ) * dist );
+			PLACE( hills, AddSphere( 1.0f, 10, 16 ), Mul( Translate( c ), Scale( r, h * 0.5f, r ) ) );
+			PLACE( rock, AddSphere( 1.0f, 8, 12 ), Mul( Translate( c.x, c.y + h * 0.3f, c.z ), Scale( r * 0.6f, h * 0.5f, r * 0.6f ) ) );
+			if ( k % 3 == 0 ) PLACE( snow, AddSphere( 1.0f, 8, 12 ), Mul( Translate( c.x, c.y + h * 0.66f, c.z ), Scale( r * 0.22f, h * 0.18f, r * 0.22f ) ) );
+		}
+		AddStatic( hills, Mat( s_tex.fabric, Vec3( 0.22f, 0.4f, 0.2f ), 0.05f, 8 ), false );
+		AddStatic( rock, Mat( s_tex.wall, Vec3( 0.5f, 0.5f, 0.5f ), 0.05f, 8 ), false );
+		AddStatic( snow, Mat( s_tex.white, Vec3( 0.97f, 0.98f, 1.0f ), 0.3f, 30, 0.2f ), false );
+	}
+	s_maskArena = 0xFFFFFFFFu;
+}
+
 // ---------------------------------------------------------------- dynamic models (chair + player)
 struct Part { Mesh mesh; Material mat; bool teamTint; int group; int style; };   // style: 1 metal, 2 frame
 static std::vector<Part> s_chairParts;
@@ -991,7 +1056,8 @@ static const ArenaLook ARENA_LOOK[ARENA_COUNT] = {
 	{ Vec3( 0.15f, 1.0f, 0.1f ), Vec3( 0.55f, 0.72f, 1.0f ), Vec3( 0.02f, 0.03f, 0.06f ), Vec3( 0.03f, 0.05f, 0.1f ), 0.3f, 14.0f },
 	{ Vec3( 0.3f, 1.0f, -0.35f ), Vec3( 1.45f, 1.2f, 0.95f ), Vec3( 0.55f, 0.42f, 0.32f ), Vec3( 0.55f, 0.43f, 0.33f ), 0.55f, 18.0f },
 	{ Vec3( 0.1f, 1.0f, 0.2f ), Vec3( 1.05f, 1.1f, 1.2f ), Vec3( 0.12f, 0.13f, 0.15f ), Vec3( 0.14f, 0.15f, 0.17f ), 0.42f, 14.0f },
-	{ Vec3( 0.55f, 0.85f, -0.4f ), Vec3( 1.6f, 1.5f, 1.32f ), Vec3( 0.52f, 0.72f, 0.95f ), Vec3( 0.62f, 0.76f, 0.92f ), 0.55f, 40.0f } };
+	{ Vec3( 0.55f, 0.85f, -0.4f ), Vec3( 1.6f, 1.5f, 1.32f ), Vec3( 0.52f, 0.72f, 0.95f ), Vec3( 0.62f, 0.76f, 0.92f ), 0.55f, 40.0f },
+	{ Vec3( -0.45f, 0.9f, 0.3f ), Vec3( 1.55f, 1.48f, 1.25f ), Vec3( 0.55f, 0.74f, 0.92f ), Vec3( 0.6f, 0.72f, 0.75f ), 0.55f, 38.0f } };
 static Mat4 s_lightVP, s_viewProj;
 static Vec3 s_camPos;
 
@@ -1699,6 +1765,7 @@ int main()
 	BuildCafe();
 	BuildParking();
 	BuildMerida();
+	BuildPark();
 	BuildSportProps();
 	BuildModeProps();
 	BuildRooftop();

@@ -340,4 +340,7 @@ static void LoadFiles( Textures &t )
 	t.acera = LoadFile( "acera" );
 	t.calle = LoadFile( "calle" );
 	t.grama = LoadFile( "grama" );
+	t.futbol = LoadFile( "cancha_futbol" );
+	t.tierra = LoadFile( "tierra_sendero" );
+	t.agua = LoadFile( "agua" );
 }
