@@ -68,6 +68,7 @@ void Game::TryKick( Player &pl, float power, float lift, Vec3 dir, GameEvents &e
 	ball.vel = dir * power + Vec3( 0, lift, 0 ) + pl.vel * 0.3f;
 	pl.kickCooldown = 0.35f;
 	ev.kicked = true;
+	ev.kicker = (int)( &pl - p );
 }
 
 void Game::UpdateBot( int idx, float dt, GameEvents &ev )

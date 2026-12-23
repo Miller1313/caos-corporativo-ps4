@@ -35,8 +35,19 @@ Si algo falla en la consola, el registro queda en `/data/ps4gl/log.txt` (se pued
 
 ## Modelos
 
-La carpeta `modelos/` es para los modelos 3D (personajes, sillas, balón, escenarios) en formato `.glb`.
-El cargador de modelos llega en la siguiente versión.
+Los modelos van en `modelos/` y GitHub los convierte solos al compilar:
+
+| Carpeta | Qué va | Formato |
+| --- | --- | --- |
+| `modelos/personajes/` | Personajes con esqueleto (Mixamo, Biped de 3ds Max o Rigify de Blender) | `.fbx` o `.glb` |
+| `modelos/animaciones/` | Animaciones (sentado, aplaudir, etc.) | `.fbx` o `.glb` |
+
+- Las animaciones se adaptan solas a cada personaje, aunque tengan esqueletos distintos.
+- Los personajes se escalan solos a 1,75 m.
+- Nombres que usa el juego: `sitting_idle`, `sitting_clap`, `sitting_laughing`, `sitting_thumbs_up`, `sitting_disapproval`.
+- Para cambiar quién se sienta en cada silla: `CHAR_FILES` y `TEAM_CHARS` en `src/main.cpp`.
+
+Para revisar en tu PC: `python tools/modelconv.py` (necesita assimp, numpy y Pillow).
 
 ## Créditos
 

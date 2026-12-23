@@ -20,7 +20,7 @@ jobs:
       - name: Install LLVM 18
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq clang-18 lld-18 llvm-18 unzip libncurses6
+          sudo apt-get install -y -qq clang-18 lld-18 llvm-18 unzip libncurses6 assimp-utils python3-numpy python3-pil
           echo "/usr/lib/llvm-18/bin" >> $GITHUB_PATH
 
       # ---------- OpenOrbis toolchain, built from source once and cached ----------
@@ -122,6 +122,9 @@ jobs:
           chmod +x $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core
 
       # ---------- the game ----------
+      - name: Convert models (modelos/ -> assets/models/)
+        run: python3 tools/modelconv.py
+
       - name: Build Caos Corporativo
         run: |
           export CAOS_VERSION=$(printf "01.%02d" $(( ${{ github.run_number }} % 100 )))

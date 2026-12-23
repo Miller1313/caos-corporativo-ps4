@@ -4,3 +4,4 @@ oosdk/
 oodeps/
 *.work/
 __pycache__/
+assets/models/

@@ -44,6 +44,7 @@ struct GameEvents
 {
 	bool kicked = false, goal = false, bounced = false, whistle = false;
 	int goalTeam = -1;
+	int kicker = -1;
 };
 
 struct Game

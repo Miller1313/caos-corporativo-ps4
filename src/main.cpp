@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 #include <vector>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
@@ -13,6 +14,7 @@
 #include "mesh.h"
 #include "textures.h"
 #include "game.h"
+#include "model.h"
 
 static const int SCREEN_W = 1920, SCREEN_H = 1080, SHADOW_SIZE = 2048;
 
@@ -290,17 +292,18 @@ static void BuildArena()
 }
 
 // ---------------------------------------------------------------- dynamic models (chair + player)
-struct Part { Mesh mesh; Material mat; bool teamTint; };
+struct Part { Mesh mesh; Material mat; bool teamTint; int group; };
 static std::vector<Part> s_chairParts;
 static Mesh s_ballMesh, s_ringMesh;
 static const Vec3 TEAM_COLOR[2] = { Vec3( 0.85f, 0.12f, 0.1f ), Vec3( 0.1f, 0.3f, 0.9f ) };
 
-static void AddPart( const MeshData &d, const Material &m, bool tint )
+static void AddPart( const MeshData &d, const Material &m, bool tint, int group )
 {
 	Part p;
 	p.mesh.Upload( d );
 	p.mat = m;
 	p.teamTint = tint;
+	p.group = group;
 	s_chairParts.push_back( p );
 }
 
@@ -335,14 +338,16 @@ static void BuildChairAndPlayer()
 	PLACE( skin, AddSphere( 0.15f, 14, 18 ), Mul( Translate( -0.04f, 1.42f, 0 ), Scale( 1, 1.12f, 0.95f ) ) );
 	PLACE( hair, AddSphere( 0.155f, 10, 16 ), Mul( Translate( -0.07f, 1.47f, 0 ), Scale( 1, 0.9f, 0.98f ) ) );
 
-	AddPart( chrome, Mat( s_tex.metal, Vec3( 0.85f, 0.86f, 0.9f ), 1.0f, 150 ), false );
-	AddPart( wheels, Mat( s_tex.white, Vec3( 0.05f, 0.05f, 0.05f ), 0.5f, 60 ), false );
-	AddPart( seat, Mat( s_tex.fabric, Vec3( 0.16f, 0.16f, 0.18f ), 0.15f, 20 ), false );
-	AddPart( jersey, Mat( s_tex.fabric, Vec3( 1, 1, 1 ), 0.25f, 30 ), true );
-	AddPart( skin, Mat( s_tex.white, Vec3( 0.86f, 0.64f, 0.5f ), 0.25f, 25 ), false );
-	AddPart( pants, Mat( s_tex.fabric, Vec3( 0.12f, 0.13f, 0.2f ), 0.1f, 15 ), false );
-	AddPart( shoes, Mat( s_tex.white, Vec3( 0.05f, 0.04f, 0.04f ), 0.8f, 90 ), false );
-	AddPart( hair, Mat( s_tex.white, Vec3( 0.12f, 0.08f, 0.05f ), 0.4f, 40 ), false );
+	// teams are told apart by the colour of the chair
+	AddPart( chrome, Mat( s_tex.metal, Vec3( 0.85f, 0.86f, 0.9f ), 1.0f, 150 ), false, 0 );
+	AddPart( wheels, Mat( s_tex.white, Vec3( 0.05f, 0.05f, 0.05f ), 0.5f, 60 ), false, 0 );
+	AddPart( seat, Mat( s_tex.fabric, Vec3( 1, 1, 1 ), 0.2f, 24 ), true, 0 );
+	// simple body, only used if a character model is missing
+	AddPart( jersey, Mat( s_tex.fabric, Vec3( 0.9f, 0.9f, 0.9f ), 0.25f, 30 ), false, 1 );
+	AddPart( skin, Mat( s_tex.white, Vec3( 0.86f, 0.64f, 0.5f ), 0.25f, 25 ), false, 1 );
+	AddPart( pants, Mat( s_tex.fabric, Vec3( 0.12f, 0.13f, 0.2f ), 0.1f, 15 ), false, 1 );
+	AddPart( shoes, Mat( s_tex.white, Vec3( 0.05f, 0.04f, 0.04f ), 0.8f, 90 ), false, 1 );
+	AddPart( hair, Mat( s_tex.white, Vec3( 0.12f, 0.08f, 0.05f ), 0.4f, 40 ), false, 1 );
 
 	MeshData b;
 	b.AddSphere( BALL_R, 18, 28 );
@@ -395,6 +400,115 @@ static void DrawLit( const Mesh &m, const Mat4 &model, const Material &mat, cons
 static Mat4 PlayerModel( const Player &pl ) { return Mul( Translate( pl.pos ), RotY( -pl.heading ) ); }
 static Mat4 BallModel( const Ball &b ) { return Mul( Translate( b.pos ), RotAxis( b.rotAxis, b.rotAngle ) ); }
 
+// ---------------------------------------------------------------- characters (models with skeleton)
+enum { ANIM_IDLE, ANIM_CLAP, ANIM_LAUGH, ANIM_THUMBS, ANIM_UPSET, ANIM_COUNT };
+static const char *ANIM_FILES[ANIM_COUNT] = { "sitting_idle", "sitting_clap", "sitting_laughing", "sitting_thumbs_up", "sitting_disapproval" };
+static const char *CHAR_FILES[] = { "el_capitan", "la_jefa", "el_de_sistemas", "el_pasante" };
+static const int CHAR_COUNT = sizeof( CHAR_FILES ) / sizeof( CHAR_FILES[0] );
+static const int TEAM_CHARS[PLAYER_COUNT] = { 0, 1, 2, 3, 2, 0 };   // who sits in each chair
+
+struct Character { Model model; Anim anim[ANIM_COUNT]; };
+static Character s_chars[CHAR_COUNT];
+
+struct PlayerLook
+{
+	SkinnedInstance inst;
+	int character = -1;
+	float phase = 0;
+	int overlay = -1;
+	float overlayStart = 0, overlayLen = 0;
+	float kickTime = -10;
+	Mat4 model;
+};
+static PlayerLook s_look[PLAYER_COUNT];
+
+static void LoadCharacters()
+{
+	char path[256];
+	for ( int c = 0; c < CHAR_COUNT; c++ )
+	{
+		snprintf( path, sizeof( path ), "/app0/assets/models/%s.cmdl", CHAR_FILES[c] );
+		s_chars[c].model.Load( path );
+		for ( int a = 0; a < ANIM_COUNT; a++ )
+		{
+			snprintf( path, sizeof( path ), "/app0/assets/models/%s__%s.canim", CHAR_FILES[c], ANIM_FILES[a] );
+			s_chars[c].anim[a].Load( path );
+		}
+	}
+	for ( int i = 0; i < PLAYER_COUNT; i++ )
+	{
+		int c = TEAM_CHARS[i];
+		if ( s_chars[c].model.ok )
+		{
+			s_look[i].character = c;
+			s_look[i].inst.Init( &s_chars[c].model );
+		}
+		s_look[i].phase = i * 0.73f;
+	}
+}
+
+static void OnEvents( const Game &g, const GameEvents &ev, float time )
+{
+	if ( ev.kicker >= 0 ) s_look[ev.kicker].kickTime = time;
+	if ( ev.goal )
+		for ( int i = 0; i < PLAYER_COUNT; i++ )
+		{
+			PlayerLook &L = s_look[i];
+			if ( L.character < 0 ) continue;
+			L.overlay = g.p[i].team == ev.goalTeam ? ANIM_CLAP + rand() % 3 : ANIM_UPSET;
+			L.overlayStart = time + ( rand() % 100 ) * 0.002f;
+			const Anim &a = s_chars[L.character].anim[L.overlay];
+			L.overlayLen = a.ok ? ( a.Duration() < 3.2f ? a.Duration() : 3.2f ) : 0;
+		}
+}
+
+// pose and deform every character, and work out where it sits
+static void UpdateCharacters( const Game &g, float time )
+{
+	for ( int i = 0; i < PLAYER_COUNT; i++ )
+	{
+		PlayerLook &L = s_look[i];
+		if ( L.character < 0 ) continue;
+		Character &C = s_chars[L.character];
+		float to = time - L.overlayStart, w = 0;
+		const Anim *ov = nullptr;
+		if ( L.overlay >= 0 && to >= 0 && to < L.overlayLen )
+		{
+			ov = &C.anim[L.overlay];
+			w = Clampf( to / 0.3f, 0, 1 ) * Clampf( ( L.overlayLen - to ) / 0.4f, 0, 1 );
+		}
+		float kt = time - L.kickTime;
+		float kick = kt >= 0 && kt < 0.4f ? sinf( kt / 0.4f * 3.14159f ) : 0;
+		L.inst.Pose( &C.anim[ANIM_IDLE], time + L.phase, ov, to, w, kick );
+		L.inst.Skin();
+
+		// hips on the seat; characters face +Z, chairs face +X
+		const Model &m = C.model;
+		Vec3 hp = m.key[KB_HIPS] >= 0 ? L.inst.JointPos( m.key[KB_HIPS] ) : Vec3( 0, -m.minY, 0 );
+		L.model = Mul( Mul( Mul( PlayerModel( g.p[i] ), RotY( 1.5708f ) ),
+							Mul( Translate( 0, 0.66f, -0.06f ), Scale( m.scale, m.scale, m.scale ) ) ),
+					   Translate( hp * -1.0f ) );
+	}
+}
+
+static void DrawCharacter( int i, bool shadowPass )
+{
+	PlayerLook &L = s_look[i];
+	const Model &m = s_chars[L.character].model;
+	for ( size_t p = 0; p < m.parts.size(); p++ )
+	{
+		Mesh mesh;
+		mesh.vb = L.inst.PartVbo( p );
+		mesh.ib = m.parts[p].ib;
+		mesh.count = m.parts[p].indexCount;
+		if ( shadowPass ) { DrawShadow( mesh, L.model ); continue; }
+		const ModelMaterial &mm = m.mats[m.parts[p].material < (int)m.mats.size() ? m.parts[p].material : 0];
+		GLuint tex = mm.tex >= 0 && mm.tex < (int)m.textures.size() ? m.textures[mm.tex] : s_tex.white;
+		Material mat = Mat( tex, Vec3( mm.color[0], mm.color[1], mm.color[2] ), mm.shine, mm.shininess );
+		DrawLit( mesh, L.model, mat, Vec3( 1, 1, 1 ) );
+	}
+}
+
 static void HudRect( float x, float y, float w, float h, Vec3 c )
 {
 	glUniform4f( s_hud.uRect, x, y, w, h );
@@ -404,6 +518,8 @@ static void HudRect( float x, float y, float w, float h, Vec3 c )
 
 static void RenderFrame( const Game &g, float time )
 {
+	UpdateCharacters( g, time );
+
 	// --- shadow map from the sun
 	Vec3 sunPos = s_sunDir * 60.0f;
 	s_lightVP = Mul( Ortho( -34, 34, -26, 26, 5, 130 ), LookAt( sunPos, Vec3( 0, 0, 0 ), Vec3( 0, 0, -1 ) ) );
@@ -419,7 +535,10 @@ static void RenderFrame( const Game &g, float time )
 	for ( int i = 0; i < PLAYER_COUNT; i++ )
 	{
 		Mat4 m = PlayerModel( g.p[i] );
-		for ( const Part &p : s_chairParts ) DrawShadow( p.mesh, m );
+		bool hasModel = s_look[i].character >= 0;
+		for ( const Part &p : s_chairParts )
+			if ( p.group == 0 || !hasModel ) DrawShadow( p.mesh, m );
+		if ( hasModel ) DrawCharacter( i, true );
 	}
 	DrawShadow( s_ballMesh, BallModel( g.ball ) );
 
@@ -443,7 +562,10 @@ static void RenderFrame( const Game &g, float time )
 	for ( int i = 0; i < PLAYER_COUNT; i++ )
 	{
 		Mat4 m = PlayerModel( g.p[i] );
-		for ( const Part &p : s_chairParts ) DrawLit( p.mesh, m, p.mat, p.teamTint ? TEAM_COLOR[g.p[i].team] : one );
+		bool hasModel = s_look[i].character >= 0;
+		for ( const Part &p : s_chairParts )
+			if ( p.group == 0 || !hasModel ) DrawLit( p.mesh, m, p.mat, p.teamTint ? TEAM_COLOR[g.p[i].team] : one );
+		if ( hasModel ) DrawCharacter( i, false );
 	}
 	Material ballMat = Mat( s_tex.ball, one, 0.7f, 80 );
 	DrawLit( s_ballMesh, BallModel( g.ball ), ballMat, one );
@@ -558,6 +680,7 @@ int main()
 	s_tex.Create();
 	BuildArena();
 	BuildChairAndPlayer();
+	LoadCharacters();
 	InitPad();
 	ps4glLog( "caos: scene ready, %d static batches", (int)s_static.size() );
 
@@ -578,6 +701,7 @@ int main()
 		game.camPitch = Clampf( game.camPitch + in.ry * 1.2f * dt, 0.25f, 1.1f );
 
 		GameEvents ev = game.Update( in, dt, game.camYaw );
+		OnEvents( game, ev, time );
 		if ( ev.goal ) Vibrate( 255, 200, 40 );
 		else if ( ev.kicked ) Vibrate( 120, 180, 8 );
 		if ( s_vibeFrames > 0 && --s_vibeFrames == 0 ) Vibrate( 0, 0, 0 );
