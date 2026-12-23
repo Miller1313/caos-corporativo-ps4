@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <vector>
+#include <string>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <orbis/libkernel.h>
@@ -154,6 +155,102 @@ static void AddStatic( const MeshData &d, const Material &m, bool shadow )
 // helper: append a primitive with a transform into a batch
 #define PLACE( batch, call, xf ) do { size_t f_ = ( batch ).v.size(); ( batch ).call; ( batch ).Transform( ( xf ), f_ ); } while ( 0 )
 
+// ---------------------------------------------------------------- downloaded objects (modelos/objetos)
+// Every object is baked into big static batches per material, so a scene with hundreds of pieces stays light.
+struct PropModel { std::string name; Model m; };
+static std::vector<PropModel *> s_props;
+
+static const Model *GetProp( const char *name )
+{
+	for ( PropModel *p : s_props )
+		if ( p->name == name ) return p->m.ok ? &p->m : nullptr;
+	PropModel *p = new PropModel;
+	p->name = name;
+	char path[256];
+	snprintf( path, sizeof( path ), "/app0/assets/models/%s.cmdl", name );
+	FILE *f = fopen( path, "rb" );
+	if ( f ) { fclose( f ); p->m.Load( path ); }
+	s_props.push_back( p );
+	return p->m.ok ? &p->m : nullptr;
+}
+
+struct PropBatch { const Model *m; int mat; bool shadow; MeshData d; };
+static std::vector<PropBatch> s_propBatches;
+
+static void FlushBatch( PropBatch &b )
+{
+	if ( b.d.v.empty() ) return;
+	const ModelMaterial &mm = b.m->mats[b.mat >= 0 && b.mat < (int)b.m->mats.size() ? b.mat : 0];
+	GLuint tex = mm.tex >= 0 && mm.tex < (int)b.m->textures.size() ? b.m->textures[mm.tex] : s_tex.white;
+	AddStatic( b.d, Mat( tex, Vec3( mm.color[0], mm.color[1], mm.color[2] ), mm.shine * 0.7f, mm.shininess ), b.shadow );
+	b.d = MeshData();
+}
+
+static void FlushProps()
+{
+	for ( PropBatch &b : s_propBatches ) FlushBatch( b );
+	s_propBatches.clear();
+}
+
+static void PlaceProp( const Model *m, const Mat4 &xf, bool shadow )
+{
+	if ( !m ) return;
+	for ( const ModelPart &part : m->parts )
+	{
+		PropBatch *b = nullptr;
+		for ( PropBatch &x : s_propBatches )
+			if ( x.m == m && x.mat == part.material && x.shadow == shadow ) { b = &x; break; }
+		if ( !b ) { s_propBatches.push_back( PropBatch{ m, part.material, shadow, MeshData() } ); b = &s_propBatches.back(); }
+		if ( b->d.v.size() + part.src.size() > 65000 ) FlushBatch( *b );
+		size_t base = b->d.v.size();
+		for ( const SkinVertex &sv : part.src )
+		{
+			Vertex v = { sv.p[0], sv.p[1], sv.p[2], sv.n[0], sv.n[1], sv.n[2], sv.uv[0], sv.uv[1] };
+			b->d.v.push_back( v );
+		}
+		b->d.Transform( xf, base );
+		for ( uint16_t ix : part.idx ) b->d.i.push_back( (uint16_t)( base + ix ) );
+	}
+}
+
+// object standing on the floor at (x, z), turned 'deg' degrees, scaled to a height (or width) in metres
+static Mat4 PropXf( const Model *m, float x, float z, float deg, float size, bool byWidth )
+{
+	Vec3 lo = m->bmin, hi = m->bmax;
+	float h = hi.y - lo.y, w = fmaxf( hi.x - lo.x, hi.z - lo.z );
+	float k = size / fmaxf( byWidth ? w : h, 1e-4f );
+	Mat4 centre = Translate( -( lo.x + hi.x ) * 0.5f, -lo.y, -( lo.z + hi.z ) * 0.5f );
+	return Mul( Mul( Translate( x, 0, z ), RotY( deg * 0.01745329f ) ), Mul( Scale( k, k, k ), centre ) );
+}
+
+// assets/escenarios/<name>.txt: one object per line -> modelo x z giro medida alto|ancho [sombra 1|0]
+static int LoadLayout( const char *name )
+{
+	char path[256];
+	snprintf( path, sizeof( path ), "/app0/assets/escenarios/%s.txt", name );
+	FILE *f = fopen( path, "r" );
+	if ( !f ) return 0;
+	char line[256];
+	int placed = 0;
+	while ( fgets( line, sizeof( line ), f ) )
+	{
+		char model[64], kind[16] = "alto";
+		float x, z, deg, size;
+		int shadow = 1;
+		if ( line[0] == '#' ) continue;
+		int n = sscanf( line, "%63s %f %f %f %f %15s %d", model, &x, &z, &deg, &size, kind, &shadow );
+		if ( n < 5 ) continue;
+		const Model *m = GetProp( model );
+		if ( !m ) { ps4glLog( "caos: object %s missing", model ); continue; }
+		PlaceProp( m, PropXf( m, x, z, deg, size, kind[0] == 'a' && kind[1] == 'n' ), shadow != 0 );
+		placed++;
+	}
+	fclose( f );
+	FlushProps();
+	ps4glLog( "caos: scene %s: %d objects", name, placed );
+	return placed;
+}
+
 static void BuildArena()
 {
 	const float HX = 30.0f, HZ = 22.0f, H = 6.5f;   // office hall half sizes and height
@@ -172,7 +269,13 @@ static void BuildArena()
 		              SPORT_BIT( SPORT_FLAG ) | SPORT_BIT( SPORT_BOWLING ) | SPORT_BIT( SPORT_ROYALE );
 		AddStatic( d, Mat( s_tex.carpet, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		s_maskSport = SPORT_BIT( SPORT_HOCKEY );
-		AddStatic( d, Mat( s_tex.ice, Vec3( 1, 1, 1 ), 0.85f, 110 ), false );
+		if ( s_tex.iceFromFile )
+		{
+			MeshData ice;
+			PLACE( ice, AddPlane( FIELD_HALF_X * 2, FIELD_HALF_Z * 2, 7, 4 ), Translate( 0, 0.01f, 0 ) );
+			AddStatic( ice, Mat( s_tex.ice, Vec3( 1, 1, 1 ), 0.85f, 110 ), false );
+		}
+		else AddStatic( d, Mat( s_tex.ice, Vec3( 1, 1, 1 ), 0.85f, 110 ), false );
 		s_maskSport = SPORT_BIT( SPORT_BASKETBALL );
 		AddStatic( d, Mat( s_tex.courtBasket, Vec3( 1, 1, 1 ), 0.55f, 70 ), false );
 		s_maskSport = SPORT_BIT( SPORT_VOLLEYBALL );
@@ -320,7 +423,20 @@ static void BuildSportProps()
 {
 	s_maskArena = 0xFFFFFFFFu;
 	s_maskSport = SPORT_BIT( SPORT_BASKETBALL );
+	if ( const Model *aro = GetProp( "aro_basket" ) )
+	{
+		// the rim of the model points to -Z: turn it towards the middle, rim height = RIM_Y
+		float k = 3.7f / fmaxf( aro->bmax.y - aro->bmin.y, 1e-4f );
+		for ( int s = -1; s <= 1; s += 2 )
+		{
+			Mat4 centre = Translate( -( aro->bmin.x + aro->bmax.x ) * 0.5f, -aro->bmin.y, 0 );
+			Mat4 xf = Mul( Mul( Translate( s * ( HOOP_X + 0.045f ), 0, 0 ), RotY( s * 1.5708f ) ), Mul( Scale( k, k, k ), centre ) );
+			PlaceProp( aro, xf, true );
+		}
+		FlushProps();
+	}
 	MeshData pole, board, frame, rim, net;
+	bool proceduralHoops = !GetProp( "aro_basket" );
 	for ( int s = -1; s <= 1; s += 2 )
 	{
 		float px = s * ( BOARD_X + 1.0f );
@@ -343,11 +459,14 @@ static void BuildSportProps()
 		}
 		PLACE( rim, AddBox( 0.5f, 0.04f, 0.04f ), Translate( s * ( HOOP_X + 0.3f ), RIM_Y, 0 ) );
 	}
-	AddStatic( pole, Mat( s_tex.metal, Vec3( 0.25f, 0.27f, 0.32f ), 0.7f, 80 ), true );
-	AddStatic( board, Mat( s_tex.white, Vec3( 0.9f, 0.94f, 0.98f ), 0.95f, 140 ), true );
-	AddStatic( frame, Mat( s_tex.white, Vec3( 0.95f, 0.3f, 0.1f ), 0.5f, 40 ), false );
-	AddStatic( rim, Mat( s_tex.metal, Vec3( 1.0f, 0.4f, 0.08f ), 0.9f, 100 ), true );
-	AddStatic( net, Mat( s_tex.white, Vec3( 0.95f, 0.95f, 0.95f ), 0.1f, 10 ), false );
+	if ( proceduralHoops )
+	{
+		AddStatic( pole, Mat( s_tex.metal, Vec3( 0.25f, 0.27f, 0.32f ), 0.7f, 80 ), true );
+		AddStatic( board, Mat( s_tex.white, Vec3( 0.9f, 0.94f, 0.98f ), 0.95f, 140 ), true );
+		AddStatic( frame, Mat( s_tex.white, Vec3( 0.95f, 0.3f, 0.1f ), 0.5f, 40 ), false );
+		AddStatic( rim, Mat( s_tex.metal, Vec3( 1.0f, 0.4f, 0.08f ), 0.9f, 100 ), true );
+		AddStatic( net, Mat( s_tex.white, Vec3( 0.95f, 0.95f, 0.95f ), 0.1f, 10 ), false );
+	}
 
 	s_maskSport = SPORT_BIT( SPORT_VOLLEYBALL );
 	MeshData posts, band, mesh;
@@ -600,6 +719,24 @@ static void BuildMerida()
 {
 	s_maskArena = ARENA_BIT( ARENA_MERIDA );
 	s_maskSport = 0xFFFFFFFFu;
+	if ( s_tex.adoquin )
+	{	// plaza of stones, sidewalks, streets and grass beyond the blocks
+		MeshData grass, street, walk, plaza;
+		PLACE( grass, AddPlane( 240, 240, 80, 80 ), Translate( 0, -0.06f, 0 ) );
+		PLACE( street, AddPlane( 104, 64, 26, 16 ), Translate( 0, -0.04f, 0 ) );
+		PLACE( walk, AddPlane( 63, 25, 31.5f, 12.5f ), Translate( 0, -0.02f, 0 ) );
+		for ( int sd = -1; sd <= 1; sd += 2 )
+		{
+			PLACE( walk, AddPlane( 92, 3, 46, 1.5f ), Translate( 0, -0.02f, sd * 14.6f ) );
+			PLACE( walk, AddPlane( 3, 34, 1.5f, 17 ), Translate( sd * 32.6f, -0.02f, 0 ) );
+		}
+		PLACE( plaza, AddPlane( 58, 21, 29, 10.5f ), Translate( 0, 0.0f, 0 ) );
+		AddStatic( grass, Mat( s_tex.grama ? s_tex.grama : s_tex.carpet, s_tex.grama ? Vec3( 1, 1, 1 ) : Vec3( 0.35f, 0.55f, 0.25f ), 0.05f, 8 ), false );
+		AddStatic( street, Mat( s_tex.calle ? s_tex.calle : s_tex.floorTile, s_tex.calle ? Vec3( 1, 1, 1 ) : Vec3( 0.2f, 0.2f, 0.22f ), 0.15f, 20 ), false );
+		AddStatic( walk, Mat( s_tex.acera ? s_tex.acera : s_tex.floorTile, Vec3( 1, 1, 1 ), 0.1f, 15 ), false );
+		AddStatic( plaza, Mat( s_tex.adoquin, Vec3( 1, 1, 1 ), 0.15f, 20 ), false );
+	}
+	else
 	{
 		MeshData d, grass;
 		d.AddPlane( 60, 44, 30, 22 );
@@ -607,6 +744,8 @@ static void BuildMerida()
 		PLACE( grass, AddPlane( 240, 240, 60, 60 ), Translate( 0, -0.02f, 0 ) );
 		AddStatic( grass, Mat( s_tex.carpet, Vec3( 0.35f, 0.55f, 0.25f ), 0.05f, 8 ), false );
 	}
+	int placed = LoadLayout( "merida" );
+	if ( placed == 0 )
 	{	// colonial houses all around the plaza
 		MeshData walls[5], roofs, doors, trims;
 		static const Vec3 col[5] = { Vec3( 0.98f, 0.85f, 0.35f ), Vec3( 0.95f, 0.55f, 0.4f ), Vec3( 0.55f, 0.78f, 0.9f ), Vec3( 0.97f, 0.95f, 0.9f ), Vec3( 0.6f, 0.82f, 0.55f ) };
@@ -628,6 +767,7 @@ static void BuildMerida()
 		AddStatic( doors, Mat( s_tex.wood, Vec3( 0.4f, 0.22f, 0.12f ), 0.3f, 30 ), false );
 		AddStatic( trims, Mat( s_tex.white, Vec3( 0.3f, 0.3f, 0.32f ), 0.1f, 10 ), false );
 	}
+	if ( placed == 0 )
 	{	// palm trees, benches and the fountain
 		MeshData trunks, leaves, benches, fountain, water;
 		for ( int k = -3; k <= 3; k++ )
@@ -920,6 +1060,7 @@ static void LoadCharacters()
 	{
 		snprintf( path, sizeof( path ), "/app0/assets/models/%s.cmdl", CHARACTERS[c].id );
 		s_chars[c].model.Load( path );
+		if ( s_chars[c].model.joints.empty() ) s_chars[c].model.ok = false;   // a character needs a skeleton
 		for ( int a = 0; a < ANIM_COUNT; a++ )
 		{
 			snprintf( path, sizeof( path ), "/app0/assets/models/%s__%s.canim", CHARACTERS[c].id, ANIM_FILES[a] );

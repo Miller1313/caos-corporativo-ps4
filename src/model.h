@@ -28,6 +28,7 @@ struct ModelPart
 {
 	int material;
 	std::vector<SkinVertex> src;
+	std::vector<uint16_t> idx;   // kept on the CPU too, to bake static objects into scenes
 	GLuint ib = 0;
 	GLsizei indexCount = 0;
 };
@@ -36,6 +37,7 @@ struct Model
 {
 	bool ok = false;
 	float scale = 1, minY = 0;
+	Vec3 bmin, bmax;   // bounds of the mesh as stored (static objects)
 	int key[KB_COUNT];
 	std::vector<ModelMaterial> mats;
 	std::vector<GLuint> textures;

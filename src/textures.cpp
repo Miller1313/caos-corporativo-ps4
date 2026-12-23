@@ -2,6 +2,8 @@
 #include "mathx.h"
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <vector>
 
@@ -58,6 +60,34 @@ static GLuint Upload( const Img &img )
 	return t;
 }
 }
+
+// image made by tools/modelconv.py from modelos/texturas/<name>.jpg|png
+static GLuint LoadFile( const char *name )
+{
+	char path[256];
+	snprintf( path, sizeof( path ), "/app0/assets/models/tex_%s.ctex", name );
+	FILE *f = fopen( path, "rb" );
+	if ( !f ) return 0;
+	char magic[4];
+	uint32_t wh[2];
+	if ( fread( magic, 1, 4, f ) != 4 || memcmp( magic, "CTEX", 4 ) || fread( wh, 4, 2, f ) != 2 || wh[0] > 4096 || wh[1] > 4096 ) { fclose( f ); return 0; }
+	std::vector<uint8_t> px( (size_t)wh[0] * wh[1] * 4 );
+	size_t got = fread( px.data(), 1, px.size(), f );
+	fclose( f );
+	if ( got != px.size() ) return 0;
+	GLuint t;
+	glGenTextures( 1, &t );
+	glBindTexture( GL_TEXTURE_2D, t );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT );
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)wh[0], (GLsizei)wh[1], 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data() );
+	glGenerateMipmap( GL_TEXTURE_2D );
+	return t;
+}
+
+static void LoadFiles( Textures &t );
 
 void Textures::Create()
 {
@@ -299,4 +329,15 @@ void Textures::Create()
 			}
 		glass = Upload( im );
 	}
+	LoadFiles( *this );
+}
+
+static void LoadFiles( Textures &t )
+{
+	if ( GLuint x = LoadFile( "basket" ) ) { t.courtBasket = x; t.basketFromFile = true; }
+	if ( GLuint x = LoadFile( "hielo_hockey" ) ) { t.ice = x; t.iceFromFile = true; }
+	t.adoquin = LoadFile( "adoquin_plaza" );
+	t.acera = LoadFile( "acera" );
+	t.calle = LoadFile( "calle" );
+	t.grama = LoadFile( "grama" );
 }

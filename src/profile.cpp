@@ -22,7 +22,7 @@ const char *DIFF_NAMES[DIFF_COUNT] = { "Fácil", "Normal", "Difícil" };
 
 const CharacterInfo CHARACTERS[] = {
 	{ "el_pasante", "El Pasante", 0 }, { "el_de_sistemas", "El de Sistemas", 2500 },
-	{ "el_capitan", "El Capitán", 3500 }, { "la_jefa", "La Jefa", 4000 } };
+	{ "el_capitan", "El Capitán", 3500 }, { "la_jefa", "La Jefa", 4000 }, { "trabajador", "El Trabajador", 3000 } };
 const int CHARACTER_COUNT = sizeof( CHARACTERS ) / sizeof( CHARACTERS[0] );
 
 const ChairInfo CHAIRS[] = {

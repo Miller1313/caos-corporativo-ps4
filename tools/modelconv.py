@@ -215,6 +215,13 @@ def convert_model(path, out, skinned):
     tex_cache = {}
     for m in j.get("materials", [{}]) or [{}]:
         pbr = m.get("pbrMetallicRoughness", {})
+        sg = m.get("extensions", {}).get("KHR_materials_pbrSpecularGlossiness")
+        if sg and "baseColorTexture" not in pbr:
+            # older Sketchfab / Ready Player Me exports: diffuse instead of base colour
+            pbr = {"baseColorFactor": sg.get("diffuseFactor", [1, 1, 1, 1]), "roughnessFactor": 1.0 - sg.get("glossinessFactor", 0.3),
+                   "metallicFactor": 0.0}
+            if "diffuseTexture" in sg:
+                pbr["baseColorTexture"] = sg["diffuseTexture"]
         col = pbr.get("baseColorFactor", [1, 1, 1, 1])
         rough = pbr.get("roughnessFactor", 1.0)
         metal = pbr.get("metallicFactor", 0.0 if "baseColorTexture" in pbr else 0.0)
@@ -284,6 +291,20 @@ def convert_model(path, out, skinned):
             ln[ln == 0] = 1
             nrm = nrm / ln
             prims.append((p.get("material", 0) if j.get("materials") else 0, pos, nrm, uv, jn, wt, idx))
+
+    if skin is None and prims:
+        # static objects: one primitive per material, so a scene with many pieces stays a few draw calls
+        groups = {}
+        for pr in prims:
+            groups.setdefault(pr[0], []).append(pr)
+        merged = []
+        for mi, lst in groups.items():
+            off, P, N, U, J, Wt, I = 0, [], [], [], [], [], []
+            for (_, pos, nrm, uv, jn, wt, idx) in lst:
+                P.append(pos); N.append(nrm); U.append(uv); J.append(jn); Wt.append(wt); I.append(idx + off)
+                off += len(pos)
+            merged.append((mi, np.concatenate(P), np.concatenate(N), np.concatenate(U), np.concatenate(J), np.concatenate(Wt), np.concatenate(I)))
+        prims = merged
 
     # rest pose (skinned) to find height and feet level
     allpos = []
@@ -375,6 +396,7 @@ _PREFIX = re.compile(r"^(mixamorig\d*|bip0*1?|biped|armature)[\s:_|]*", re.I)
 
 def canon_key(n):
     n = n.split(":")[-1] if n.lower().startswith("mixamorig") else n
+    n = re.sub(r"_\d+$", "", n)   # Sketchfab exports add "_01", "_012"... to bone names
     return re.sub(r"[\s:_.|-]", "", _PREFIX.sub("", n)).lower()
 
 
@@ -603,11 +625,32 @@ def write_anim(out, frames, nbones, tracks):
                 f.write(np.array(q, "<f4").tobytes())
 
 
+def convert_texture(path, out):
+    """floor and ground images -> raw RGBA, power-of-two sides (wide courts keep 2:1)"""
+    im = Image.open(path).convert("RGBA")
+    w, h = im.size
+    pw = 64
+    while pw < w and pw < 2048:
+        pw *= 2
+    ph = pw // 2 if w >= h * 1.5 else pw
+    im = im.resize((pw, ph), Image.LANCZOS)
+    with open(out, "wb") as f:
+        f.write(b"CTEX")
+        f.write(struct.pack("<II", pw, ph))
+        f.write(im.tobytes())
+    return pw, ph
+
+
 def main():
     os.makedirs(DST, exist_ok=True)
     for old in glob.glob(os.path.join(DST, "*.c*")):
         os.remove(old)
     tmp = tempfile.mkdtemp()
+    for p in sorted(glob.glob(os.path.join(SRC, "texturas", "*"))):
+        if p.lower().endswith((".jpg", ".jpeg", ".png")):
+            name = os.path.splitext(os.path.basename(p))[0].lower().replace(" ", "_")
+            w, h = convert_texture(p, os.path.join(DST, "tex_" + name + ".ctex"))
+            print("  textura %-22s %dx%d" % (name, w, h))
     chars, anims = [], []
     for sub, kind in (("personajes", "char"), ("sillas", "static"), ("objetos", "static"), ("animaciones", "anim")):
         for p in sorted(glob.glob(os.path.join(SRC, sub, "*"))):

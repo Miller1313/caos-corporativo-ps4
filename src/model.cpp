@@ -135,12 +135,22 @@ bool Model::Load( const char *path )
 		if ( !v || !ix ) break;
 		p.src.resize( nv );
 		memcpy( p.src.data(), v, (size_t)nv * sizeof( SkinVertex ) );
+		p.idx.resize( ni );
+		memcpy( p.idx.data(), ix, (size_t)ni * 2 );
 		glGenBuffers( 1, &p.ib );
 		glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, p.ib );
 		glBufferData( GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)ni * 2, ix, GL_STATIC_DRAW );
 		p.indexCount = (GLsizei)ni;
 	}
-	ok = !r.bad && nj > 0 && np > 0;
+	ok = !r.bad && np > 0;
+	bmin = Vec3( 1e9f, 1e9f, 1e9f );
+	bmax = Vec3( -1e9f, -1e9f, -1e9f );
+	for ( const auto &p : parts )
+		for ( const auto &v : p.src )
+		{
+			bmin = Vec3( fminf( bmin.x, v.p[0] ), fminf( bmin.y, v.p[1] ), fminf( bmin.z, v.p[2] ) );
+			bmax = Vec3( fmaxf( bmax.x, v.p[0] ), fmaxf( bmax.y, v.p[1] ), fmaxf( bmax.z, v.p[2] ) );
+		}
 	ps4glLog( "caos: model %s ok=%d joints=%u parts=%u textures=%u", path, ok, nj, np, nt );
 	return ok;
 }

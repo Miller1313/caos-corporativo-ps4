@@ -1,0 +1,97 @@
+# Plaza de Mérida — dónde va cada objeto (este archivo lo puedes editar tú).
+#
+# Una línea por objeto:   modelo   x   z   giro   medida   alto|ancho   [sombra]
+#   modelo  nombre del archivo en modelos/objetos/ sin la extensión
+#   x, z    posición en metros. El centro de la cancha es 0 0.
+#           x va a lo largo de la cancha (las cestas están en x = -12,4 y 12,4)
+#           z va a lo ancho: negativo = lado norte (la iglesia), positivo = lado sur
+#           La cancha ocupa x de -14 a 14 y z de -8 a 8: no pongas nada entre x -16..16 y z -10..10
+#   giro    grados alrededor del eje vertical (0, 90, 180, -90...)
+#   medida  metros de alto (alto) o de ancho (ancho) que tendrá el objeto
+#   sombra  1 = hace sombra (por defecto), 0 = no
+# Las líneas que empiezan con # no cuentan.
+
+# ---- iglesia, al norte, con la fachada mirando a la cancha
+iglesia     0    -21    0     17   alto
+
+# ---- casas del lado norte (miran al sur)
+casa_1     -38   -19    0      7   alto
+casa_2     -27   -19    0      7   alto
+casa_3     -17   -19    0      7   alto
+casa_3      17   -19    0      7   alto
+casa_2      27   -19    0      7   alto
+casa_1      38   -19    0      7   alto
+
+# ---- casas del lado sur (miran al norte)
+casa_2     -38    19  180      7   alto
+casa_1     -26    19  180      7   alto
+casa_3     -14    19  180      7   alto
+casa_2      -4    19  180      7   alto
+casa_3       6    19  180      7   alto
+casa_2      16    19  180      7   alto
+casa_1      27    19  180      7   alto
+casa_3      38    19  180      7   alto
+
+# ---- casas del oeste (miran al este) y del este (miran al oeste)
+casa_3     -37    -6   90      7   alto
+casa_2     -37     6   90      7   alto
+casa_2      37    -6  -90      7   alto
+casa_3      37     6  -90      7   alto
+
+# ---- jardines: jardinera en el centro y una palmera en cada esquina
+jardinera  -23.4  -6.5   0     8   ancho  0
+jardinera  -23.4   6.5   0     8   ancho  0
+jardinera   23.4  -6.5   0     8   ancho  0
+jardinera   23.4   6.5   0     8   ancho  0
+palmera    -27   -10.1   0     8   alto
+palmera    -19.8 -10.1  40     8   alto
+palmera    -27    -2.9  80     8   alto
+palmera    -19.8  -2.9 120     8   alto
+palmera    -27     2.9 160     8   alto
+palmera    -19.8   2.9 200     8   alto
+palmera    -27    10.1 240     8   alto
+palmera    -19.8  10.1 280     8   alto
+palmera     19.8 -10.1  20     8   alto
+palmera     27   -10.1  60     8   alto
+palmera     19.8  -2.9 100     8   alto
+palmera     27    -2.9 140     8   alto
+palmera     19.8   2.9 180     8   alto
+palmera     27     2.9 220     8   alto
+palmera     19.8  10.1 260     8   alto
+palmera     27    10.1 300     8   alto
+
+# ---- fuentes entre los jardines
+fuente     -22.7   0     0     1.8 alto
+fuente      22.7   0     0     1.8 alto
+
+# ---- bancos del lado de la cancha de cada jardín (miran a la cancha)
+banco      -18.2  -8.5   90    0.9 alto
+banco      -18.2  -4.5   90    0.9 alto
+banco      -18.2   4.5   90    0.9 alto
+banco      -18.2   8.5   90    0.9 alto
+banco       18.2  -8.5  -90    0.9 alto
+banco       18.2  -4.5  -90    0.9 alto
+banco       18.2   4.5  -90    0.9 alto
+banco       18.2   8.5  -90    0.9 alto
+banco      -29    -6.5  -90    0.9 alto
+banco      -29     6.5  -90    0.9 alto
+banco       29    -6.5   90    0.9 alto
+banco       29     6.5   90    0.9 alto
+
+# ---- faroles: cuatro junto a la cancha y cuatro junto a las fuentes
+farol      -7.5  -10.8   0     4   alto
+farol       7.5  -10.8   0     4   alto
+farol      -7.5   10.8 180     4   alto
+farol       7.5   10.8 180     4   alto
+farol     -18     -1.8  90     4   alto
+farol     -18      1.8  90     4   alto
+farol      18     -1.8 -90     4   alto
+farol      18      1.8 -90     4   alto
+
+# ---- árboles en los patios detrás de las casas
+arbol     -27    -28     0     6   alto
+arbol      27    -28    90     6   alto
+arbol     -12     28   180     6   alto
+arbol      12     28   270     6   alto
+arbol     -45     -8     0     6   alto
+arbol      45      8     0     6   alto

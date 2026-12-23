@@ -23,6 +23,7 @@ void main()
 	vec3 h = normalize(l + v);
 
 	vec4 texel = texture2D(u_tex, v_uv.xy);
+	if (texel.w < 0.5) discard;   // leaves, fences: cut-out texture parts
 	vec3 albedo = texel.xyz * texel.xyz * u_color.xyz;
 
 	// shadow: four taps, depth decoded from RGBA8
