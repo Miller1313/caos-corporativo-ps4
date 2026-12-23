@@ -111,6 +111,29 @@ void Textures::Create()
 			}
 		carpet = Upload( im );
 	}
+	{	// office ice rink for hockey: same size as the field, red centre line, blue lines, goal creases
+		Img im( 1024 );
+		const int N = 1024;
+		for ( int y = 0; y < N; y++ )
+			for ( int x = 0; x < N; x++ )
+			{
+				float mx = x / (float)N * 28.0f, my = y / (float)N * 16.0f;
+				float n = Fbm( x / 24.0f, y / 24.0f, 43 ) * 0.06f;
+				float r = 0.86f + n, g = 0.92f + n, b = 0.97f;
+				if ( fabsf( mx - 14.0f ) < 0.15f ) { r = 0.85f; g = 0.15f; b = 0.15f; }
+				if ( fabsf( mx - 9.0f ) < 0.15f || fabsf( mx - 19.0f ) < 0.15f ) { r = 0.15f; g = 0.35f; b = 0.85f; }
+				float dc = sqrtf( ( mx - 14 ) * ( mx - 14 ) + ( my - 8 ) * ( my - 8 ) );
+				if ( fabsf( dc - 2.2f ) < 0.08f ) { r = 0.15f; g = 0.35f; b = 0.85f; }
+				for ( int side = 0; side < 2; side++ )
+				{
+					float gx = side ? 28.0f - mx : mx, gy = my - 8;
+					if ( gx * gx + gy * gy < 2.4f * 2.4f ) { r = r * 0.6f + 0.15f; g = g * 0.6f + 0.25f; b = 0.95f; }
+				}
+				if ( mx < 0.12f || mx > 27.88f ) { r = 0.85f; g = 0.15f; b = 0.15f; }
+				im.Set( x, y, r, g, b );
+			}
+		ice = Upload( im );
+	}
 	{	// warm wood for desks
 		Img im( 256 );
 		for ( int y = 0; y < 256; y++ )

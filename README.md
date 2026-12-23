@@ -16,12 +16,16 @@ No hace falta copiar ningún archivo extra a la consola.
 | Botón | Acción |
 | --- | --- |
 | Joystick izquierdo | Mover tu silla |
-| Joystick derecho | Girar la cámara / subirla o bajarla |
-| X (mantener y soltar) | Cargar y patear |
-| Triángulo | Globo |
-| R1 / R2 | Turbo |
-| Círculo / L1 | Cambiar al compañero más cerca del balón |
-| Options | Nuevo partido (al terminar) |
+| Joystick derecho | Cámara |
+| ✕ (mantener y soltar) | Patear; con la barra llena sale el tiro especial |
+| □ | Pasar |
+| △ | Globo |
+| ○ | Impulso |
+| R1 / L1 / R2 | Turbo / Imán / Caos |
+| L2 | Cambiar al compañero más cerca del balón |
+| OPTIONS | Pausa y ajustes |
+
+En los menús: cruceta o joystick para moverse, ✕ aceptar, ○ volver, L1/R1 cambiar de pestaña.
 
 ## Cómo está hecho
 
@@ -49,7 +53,15 @@ Los modelos van en `modelos/` y GitHub los convierte solos al compilar:
 
 Para revisar en tu PC: `python tools/modelconv.py` (necesita assimp, numpy y Pillow).
 
+## Lo que trae
+
+Menús completos, partido rápido, torneo de 3 partidos, modo historia (12 departamentos), retos diarios y semanales,
+recompensa diaria, tienda (personajes, sillas, efectos de gol, estelas), perfil con liga y logros, ajustes,
+pausa con OPTIONS, reglas Clásico / A puntos / Caos, desempate 2 vs 2 y muerte súbita, eventos de oficina.
+Deportes listos: Fútbol y Hockey. El progreso se guarda en `/data/caos/perfil.txt`.
+
 ## Créditos
 
 - PS4GL_GNM — MIT, ver `third_party/ps4gl/LICENSE`.
 - OpenOrbis PS4 Toolchain — GPL-3.0 (herramienta de compilación).
+- Fuente DejaVu Sans Bold — licencia libre de Bitstream Vera / DejaVu.

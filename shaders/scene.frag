@@ -6,7 +6,7 @@ uniform sampler2D u_shadow;
 uniform vec4 u_color;      // rgb: tint, a: 1
 uniform vec4 u_mat;        // x: shine strength, y: shininess, z: emissive, w: reflect floor
 uniform vec4 u_sunDir;     // xyz: direction towards the sun
-uniform vec4 u_sunColor;   // rgb: sun colour * intensity
+uniform vec4 u_sunColor;   // rgb: sun colour * intensity, w: ambient strength
 uniform vec4 u_camPos;     // xyz: camera position
 uniform vec4 u_shadowInfo; // x: 1/size, y: bias
 varying vec4 v_world;
@@ -41,7 +41,7 @@ void main()
 
 	vec3 skyAmb = vec3(0.55, 0.62, 0.72);
 	vec3 groundAmb = vec3(0.30, 0.26, 0.22);
-	vec3 amb = mix(groundAmb, skyAmb, n.y * 0.5 + 0.5) * 0.55;
+	vec3 amb = mix(groundAmb, skyAmb, n.y * 0.5 + 0.5) * u_sunColor.w;
 
 	vec3 c = albedo * (amb + u_sunColor.xyz * ndl * lit);
 	c = c + u_sunColor.xyz * spec * lit * ndl;

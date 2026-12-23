@@ -1,7 +1,8 @@
-// Game rules and physics for 3 vs 3 football on office chairs.
+// Game rules and physics for 3 vs 3 sports on office chairs (football and hockey for now).
 // Independent from the console: input comes in as plain numbers, so this file also builds on a PC.
 #pragma once
 #include "mathx.h"
+#include "profile.h"
 
 enum { TEAM_RED = 0, TEAM_BLUE = 1, PLAYERS_PER_TEAM = 3, PLAYER_COUNT = 6 };
 
@@ -11,26 +12,44 @@ static const float FIELD_HALF_Z = 8.0f;
 static const float GOAL_HALF_W = 2.2f;
 static const float GOAL_H = 2.0f;
 static const float GOAL_DEPTH = 1.2f;
-static const float BALL_R = 0.33f;
 static const float CHAIR_R = 0.60f;
-static const float MATCH_SECONDS = 180.0f;
+static const float MAX_STAB = 100.0f;
+
+enum Skill { SK_TURBO, SK_MAGNET, SK_CHAOS, SK_COUNT };
+enum Phase { PH_COUNTDOWN, PH_PLAYING, PH_GOAL, PH_END };
+enum OfficeEvent { EV_NONE, EV_BLACKOUT, EV_COFFEE, EV_WIND, EV_CAFFEINE, EV_MONDAY, EV_COUNT };
+
+struct MatchConfig
+{
+	int sport = SPORT_FOOTBALL, rules = RULES_CLASSIC, difficulty = DIFF_NORMAL, minutes = 3;
+	bool events = true;
+	int humanTeam = TEAM_RED;
+	bool demo = false;          // all bots, never ends (menu background)
+};
 
 struct PadInput
 {
 	float lx = 0, ly = 0, rx = 0, ry = 0;   // sticks, -1..1 (ly up = -1 like the pad)
-	bool kick = false, lob = false, turbo = false, switchPlayer = false, restart = false;
-	bool kickHeld = false;                  // to charge the shot
+	bool kickHeld = false, lob = false, pass = false, boost = false, switchPlayer = false;
+	bool skill[SK_COUNT] = {};
+	// menu navigation (edges)
+	bool up = false, down = false, left = false, right = false, accept = false, back = false, options = false, l1 = false, r1 = false;
 };
 
 struct Player
 {
 	Vec3 pos, vel;
-	float heading = 0;         // radians, 0 = facing +X
-	float spin = 0;            // visual seat spin
+	float heading = 0;
 	int team = 0;
-	bool human = false;
+	bool human = false, active = true;
+	bool fallen = false;
+	float fallTimer = 0, fallSpin = 0;
+	float stab = MAX_STAB, sinceHit = 5, hitCd = 0;
 	float kickCooldown = 0;
-	Vec3 home;                 // formation spot
+	float boostT = 0, boostCd = 0, turboT = 0, magnetT = 0;
+	float cd[SK_COUNT] = {};
+	Vec3 home;
+	MatchStats st;
 };
 
 struct Ball
@@ -38,33 +57,72 @@ struct Ball
 	Vec3 pos, vel;
 	float rotAngle = 0;
 	Vec3 rotAxis = Vec3( 0, 0, 1 );
+	int lastTouch = -1;
+	float lastTouchTime = -10;
+	float ownerSince = -10;   // when lastTouch became the owner
 };
 
 struct GameEvents
 {
-	bool kicked = false, goal = false, bounced = false, whistle = false;
-	int goalTeam = -1;
-	int kicker = -1;
+	bool kicked = false, goal = false, bounced = false, whistle = false, ended = false, special = false;
+	int kicker = -1, goalTeam = -1, scorer = -1;
+	bool ownGoal = false;
+	int knocked = -1, knockedBy = -1;
+	int skillUser = -1, skill = -1;
+	int eventStarted = EV_NONE;
 };
+
+extern const char *EVENT_NAMES[EV_COUNT];
+extern const char *EVENT_SUBS[EV_COUNT];
 
 struct Game
 {
+	MatchConfig cfg;
 	Player p[PLAYER_COUNT];
 	Ball ball;
 	int score[2] = { 0, 0 };
-	float clock = MATCH_SECONDS;
-	float pauseTimer = 0;      // after a goal
+	float clock = 180;
+	Phase phase = PH_COUNTDOWN;
+	float phaseTimer = 0;
+	int stage = 0;             // 0 normal, 1 tiebreak 2 vs 2, 2 golden goal
+	int target = 5;            // points needed in "a puntos"
 	float charge = 0;          // shot charge of the human player
-	int human = 0;             // index of the player you control
-	bool over = false;
-	float camYaw = 0, camPitch = 0.55f;
+	int human = 0;             // index of the player you control (-1 in demo)
+	float time = 0;
+	int winner = -1;
+	float ballR = 0.33f;
+	int event = EV_NONE;
+	float eventT = 0, nextEvent = 30;
+	Vec3 wind;
+	int specialFrom = -1;
+	float specialAt = -10;
+	int passFrom = -1;
+	float passAt = -10;
+	char banner[96] = "";
+	float bannerT = 0;
+	int bannerTeam = -1;
 
-	void Reset();
-	void Kickoff( int receivingTeam );
+	void Start( const MatchConfig &c );
 	GameEvents Update( const PadInput &in, float dt, float camYawForInput );
+	float CdMax( int skill ) const;
+	bool IsGolden() const { return stage == 2; }
+	const char *StageLabel() const;
+	float SpeedMul() const;
+	void SetBanner( const char *text, float t, int team = -1 );
+
 private:
+	int m_pendingKickoff = -1;
+	void Kickoff( int receivingTeam );
 	void MovePlayer( Player &pl, Vec3 wish, bool turbo, float dt );
 	void UpdateBot( int idx, float dt, GameEvents &ev );
-	void TryKick( Player &pl, float power, float lift, Vec3 dir, GameEvents &ev );
+	bool TryKick( Player &pl, float power, float lift, Vec3 dir, GameEvents &ev );
+	bool TryPass( Player &pl, Vec3 dir, GameEvents &ev );
+	void UseSkill( int idx, int skill, GameEvents &ev );
+	void Boost( Player &pl );
+	void Hit( int idx, float dmg, Vec3 dir, float force, int by, GameEvents &ev );
+	void Touch( int idx );
 	void Physics( float dt, GameEvents &ev );
+	void Clock( float dt, GameEvents &ev );
+	void Events( float dt, GameEvents &ev );
+	void EndMatch( GameEvents &ev );
 };
