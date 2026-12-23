@@ -1,4 +1,5 @@
 #include "textures.h"
+#include "mathx.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -6,6 +7,7 @@
 
 namespace
 {
+struct Vec3c { float r, g, b; };
 struct Img
 {
 	int n;
@@ -133,6 +135,87 @@ void Textures::Create()
 				im.Set( x, y, r, g, b );
 			}
 		ice = Upload( im );
+	}
+	{	// parquet courts for basketball and volleyball (same 28 x 16 m as the field)
+		for ( int kind = 0; kind < 2; kind++ )
+		{
+			Img im( 1024 );
+			const int N = 1024;
+			for ( int y = 0; y < N; y++ )
+				for ( int x = 0; x < N; x++ )
+				{
+					float mx = x / (float)N * 28.0f, my = y / (float)N * 16.0f;
+					int plank = (int)( my / 0.25f );
+					float off = ( plank * 0.37f ) - floorf( plank * 0.37f );
+					float along = mx / 2.0f + off;
+					float seam = ( along - floorf( along ) ) < 0.01f || ( my / 0.25f - plank ) < 0.04f ? 0.75f : 1.0f;
+					float n = Fbm( x / 40.0f, y / 4.0f, 25 ) * 0.12f + Hash( plank, (int)along ) * 0.08f;
+					float r = ( 0.78f + n ) * seam, g = ( 0.56f + n * 0.8f ) * seam, b = ( 0.34f + n * 0.5f ) * seam;
+					if ( kind == 1 ) { r *= 1.05f; g *= 1.08f; b *= 1.1f; }
+					float lw = 0.06f;
+					bool line = mx < 0.5f + lw && mx > 0.5f - lw;
+					line |= mx > 27.5f - lw && mx < 27.5f + lw;
+					line |= my < 0.5f + lw && my > 0.5f - lw;
+					line |= my > 15.5f - lw && my < 15.5f + lw;
+					line |= fabsf( mx - 14.0f ) < lw;
+					bool paint = false;
+					if ( kind == 0 )
+					{
+						float dc = sqrtf( ( mx - 14 ) * ( mx - 14 ) + ( my - 8 ) * ( my - 8 ) );
+						line |= fabsf( dc - 1.8f ) < lw;
+						for ( int side = 0; side < 2; side++ )
+						{
+							float hx = side ? 26.4f : 1.6f;                 // hoops at x = +-12.4 m
+							float gx = side ? 28.0f - mx : mx;
+							float dh = sqrtf( ( mx - hx ) * ( mx - hx ) + ( my - 8 ) * ( my - 8 ) );
+							if ( fabsf( dh - 6.75f ) < lw && gx > 1.6f ) line = true;
+							if ( gx < 5.8f && fabsf( my - 8 ) < 2.45f ) paint = true;
+							if ( ( fabsf( gx - 5.8f ) < lw && fabsf( my - 8 ) < 2.45f ) || ( fabsf( fabsf( my - 8 ) - 2.45f ) < lw && gx < 5.8f ) ) line = true;
+						}
+					}
+					else
+					{
+						line |= fabsf( mx - 11.0f ) < lw || fabsf( mx - 17.0f ) < lw;   // attack lines 3 m from the net
+						if ( mx > 11.0f && mx < 17.0f ) paint = true;
+					}
+					if ( paint ) { r = r * 0.55f + ( kind ? 0.1f : 0.35f ); g = g * 0.55f + ( kind ? 0.25f : 0.08f ); b = b * 0.55f + ( kind ? 0.45f : 0.05f ); }
+					if ( line ) { r = 0.95f; g = 0.95f; b = 0.92f; }
+					im.Set( x, y, r, g, b );
+				}
+			if ( kind == 0 ) courtBasket = Upload( im ); else courtVolley = Upload( im );
+		}
+	}
+	{	// balls: basketball (orange with seams), volleyball (white/yellow/blue panels), handball (blue/white)
+		Img bb( 256 ), vb( 256 ), hb( 256 );
+		for ( int y = 0; y < 256; y++ )
+			for ( int x = 0; x < 256; x++ )
+			{
+				float u = x / 256.0f, v = y / 256.0f;
+				float n = Rnd() * 0.05f;
+				bool seam = fabsf( v - 0.5f ) < 0.012f || fabsf( fmodf( u * 4.0f, 1.0f ) - 0.5f ) < 0.02f
+							|| fabsf( sinf( u * 6.2831f * 2 ) * 0.25f + 0.5f - v ) < 0.012f;
+				if ( seam ) bb.Set( x, y, 0.08f, 0.05f, 0.03f ); else bb.Set( x, y, 0.92f + n, 0.42f + n, 0.1f );
+				int band = (int)( v * 6 ) % 3;
+				bool vseam = fabsf( v * 6 - floorf( v * 6 + 0.5f ) ) < 0.05f;
+				Vec3c c = band == 0 ? Vec3c{ 0.95f, 0.95f, 0.92f } : band == 1 ? Vec3c{ 1.0f, 0.82f, 0.15f } : Vec3c{ 0.15f, 0.35f, 0.85f };
+				if ( vseam ) vb.Set( x, y, 0.4f, 0.4f, 0.4f ); else vb.Set( x, y, c.r + n, c.g + n, c.b + n );
+				bool stripe = ( (int)( u * 8 ) + (int)( v * 4 ) ) & 1;
+				if ( stripe ) hb.Set( x, y, 0.1f, 0.3f, 0.85f ); else hb.Set( x, y, 0.95f, 0.95f, 0.95f );
+			}
+		ballBasket = Upload( bb );
+		ballVolley = Upload( vb );
+		ballHand = Upload( hb );
+	}
+	{	// city building windows (for the rooftop skyline)
+		Img im( 128 );
+		for ( int y = 0; y < 128; y++ )
+			for ( int x = 0; x < 128; x++ )
+			{
+				bool win = ( x % 16 ) > 3 && ( x % 16 ) < 13 && ( y % 16 ) > 4 && ( y % 16 ) < 12;
+				float lit = Hash( x / 16, y / 16 ) > 0.45f ? 1.0f : 0.25f;
+				if ( win ) im.Set( x, y, 1.0f * lit, 0.85f * lit, 0.55f * lit ); else im.Set( x, y, 0.12f, 0.13f, 0.16f );
+			}
+		windows = Upload( im );
 	}
 	{	// warm wood for desks
 		Img im( 256 );

@@ -87,6 +87,7 @@ MatchConfig Menu::BuildConfig( int sport )
 	c.minutes = s.minutes;
 	c.events = s.events || s.rules == RULES_CHAOS;
 	c.humanTeam = teamChoice;
+	c.arena = s.arena < 0 ? rand() % ARENA_TOTAL : s.arena;
 	return c;
 }
 
@@ -220,6 +221,7 @@ MenuAction Menu::Update( const PadInput &in, float dt, bool inMatch )
 				sportChoice = options[( k + d + n ) % n];
 				break;
 			}
+			case 1: st.arena = st.arena + d < -1 ? ARENA_TOTAL - 1 : st.arena + d >= ARENA_TOTAL ? -1 : st.arena + d; break;
 			case 2: st.rules = ( st.rules + d + RULES_COUNT ) % RULES_COUNT; break;
 			case 3: st.difficulty = ( st.difficulty + d + DIFF_COUNT ) % DIFF_COUNT; break;
 			case 4: st.minutes = st.minutes + d < 1 ? 5 : st.minutes + d > 5 ? 1 : st.minutes + d; break;
@@ -261,6 +263,7 @@ MenuAction Menu::Update( const PadInput &in, float dt, bool inMatch )
 				next.sport = L.sport; next.rules = L.rules; next.difficulty = L.diff; next.minutes = L.minutes;
 				next.events = st.events || L.rules == RULES_CHAOS;
 				next.humanTeam = TEAM_RED;
+				next.arena = L.arena;
 				return ACT_START;
 			}
 		}
@@ -404,6 +407,7 @@ MenuAction Menu::Update( const PadInput &in, float dt, bool inMatch )
 				const StoryLevel &L = STORY[storyLevel];
 				next.sport = L.sport; next.rules = L.rules; next.difficulty = L.diff; next.minutes = L.minutes;
 				next.events = st.events || L.rules == RULES_CHAOS;
+				next.arena = L.arena;
 			}
 			return ACT_START;   // rematch with the same settings
 		}
@@ -520,16 +524,17 @@ void Menu::DrawSetup()
 	const Settings &st = g_profile.settings;
 	char v[9][96];
 	snprintf( v[0], 96, "%s", sportChoice < 0 ? "Aleatorio" : SPORT_NAMES[sportChoice] );
-	snprintf( v[1], 96, "Oficina Central" );
+	snprintf( v[1], 96, "%s", st.arena < 0 ? "Aleatorio" : ARENA_NAMES[st.arena] );
 	snprintf( v[2], 96, "%s", RULES_NAMES[st.rules] );
 	snprintf( v[3], 96, "%s", DIFF_NAMES[st.difficulty] );
-	if ( st.rules == RULES_POINTS ) snprintf( v[4], 96, "Hasta 5 puntos" ); else snprintf( v[4], 96, "%d min", st.minutes );
+	static const int TARGETS[SPORT_COUNT] = { 5, 5, 15, 11, 7, 5, 3, 3, 15, 5 };
+	if ( st.rules == RULES_POINTS ) snprintf( v[4], 96, "Hasta %d puntos", TARGETS[sportChoice < 0 ? 0 : sportChoice] ); else snprintf( v[4], 96, "%d min", st.minutes );
 	snprintf( v[5], 96, "%s", TEAM_NAMES[teamChoice] );
 	snprintf( v[6], 96, "%s", CHARACTERS[CharacterIndex( g_profile.character )].name );
 	snprintf( v[7], 96, "%s", st.events ? "Sí" : "No" );
 	v[8][0] = 0;
 	static const char *labels[9] = { "Deporte", "Escenario", "Reglas", "Dificultad", "Duración", "Tu equipo", "Tu personaje", "Eventos de oficina", "" };
-	const char *desc[9] = { sportChoice < 0 ? "Que decida la suerte" : SPORT_DESC[sportChoice], "Cubículos, papeles y caos corporativo (más escenarios pronto)",
+	const char *desc[9] = { sportChoice < 0 ? "Que decida la suerte" : SPORT_DESC[sportChoice], st.arena < 0 ? "Cualquier escenario" : ARENA_DESC[st.arena],
 							RULES_DESC[st.rules], st.difficulty == DIFF_HARD ? "+30% de billetes" : st.difficulty == DIFF_EASY ? "-30% de billetes" : "Billetes normales",
 							"", "Los equipos se distinguen por el color de la silla", "Compra más en la tienda", "Apagones, café derramado, viento...", "" };
 	for ( int i = 0; i < 9; i++ )
@@ -714,10 +719,10 @@ void Menu::DrawControls()
 	Header( "CONTROLES" );
 	struct { const char *b; Col c; const char *a; } rows[] = {
 		{ "Joystick izq.", C::White, "Mover tu silla" }, { "Joystick der.", C::White, "Cámara" },
-		{ "✕", C::Cross, "Patear (mantén para cargar; lleno: tiro especial)" }, { "□", C::Square, "Pasar al compañero" },
-		{ "△", C::Triangle, "Globo" }, { "○", C::Circle, "Impulso (5 s)" },
-		{ "R1", C::White, "Turbo" }, { "L1", C::White, "Imán (el balón se pega)" }, { "R2", C::White, "Caos (tumba a los rivales cercanos)" },
-		{ "L2", C::White, "Cambiar al compañero más cerca del balón" }, { "OPTIONS", C::White, "Pausa y ajustes" } };
+		{ "□", C::Square, "Tirar / lanzar / rematar (mantén: tiro especial)" }, { "✕", C::Cross, "Pasar / colocar" },
+		{ "△", C::Triangle, "Globo / pase alto" }, { "R2", C::White, "Impulso (5 s)" },
+		{ "L2", C::White, "Turbo" }, { "R1", C::White, "Imán (el balón se pega)" }, { "L1", C::White, "Caos (tumba a los rivales cercanos)" },
+		{ "○", C::Circle, "Cambiar al compañero más cerca del balón" }, { "OPTIONS", C::White, "Pausa y ajustes" } };
 	for ( int i = 0; i < 11; i++ )
 	{
 		float y = 200 + i * 72;
@@ -881,10 +886,10 @@ void Menu::DrawHud( const Game &g, const Mat4 &vp, const char *const *names, flo
 	const Player &me = g.p[g.human];
 	// skills, bottom right
 	struct { const char *btn; const char *name; float t, max; bool active; } sk[4] = {
-		{ "○", "IMPULSO", me.boostCd, 10.0f * ( g.cfg.rules == RULES_CHAOS ? 0.5f : 1.0f ), me.boostT > 0 },
-		{ "R1", SKILL_NAMES[SK_TURBO], me.cd[SK_TURBO], g.CdMax( SK_TURBO ), me.turboT > 0 },
-		{ "L1", SKILL_NAMES[SK_MAGNET], me.cd[SK_MAGNET], g.CdMax( SK_MAGNET ), me.magnetT > 0 },
-		{ "R2", SKILL_NAMES[SK_CHAOS], me.cd[SK_CHAOS], g.CdMax( SK_CHAOS ), false } };
+		{ "R2", "IMPULSO", me.boostCd, 10.0f * ( g.cfg.rules == RULES_CHAOS ? 0.5f : 1.0f ), me.boostT > 0 },
+		{ "L2", SKILL_NAMES[SK_TURBO], me.cd[SK_TURBO], g.CdMax( SK_TURBO ), me.turboT > 0 },
+		{ "R1", SKILL_NAMES[SK_MAGNET], me.cd[SK_MAGNET], g.CdMax( SK_MAGNET ), me.magnetT > 0 },
+		{ "L1", SKILL_NAMES[SK_CHAOS], me.cd[SK_CHAOS], g.CdMax( SK_CHAOS ), false } };
 	for ( int i = 0; i < 4; i++ )
 	{
 		float x = 1180 + i * 175, y = 940;
@@ -892,8 +897,25 @@ void Menu::DrawHud( const Game &g, const Mat4 &vp, const char *const *names, flo
 		u.Rect( x, y, 160, 100, sk[i].active ? Col( 0.35f, 0.28f, 0.05f, 0.9f ) : C::Panel );
 		if ( !ready ) u.Rect( x, y + 100 * ( 1 - sk[i].t / sk[i].max ), 160, 100 * ( sk[i].t / sk[i].max ), Col( 0, 0, 0, 0.55f ) );
 		u.Frame( x, y, 160, 100, 2, ready ? C::Accent : C::Dim );
-		u.Text( x + 80, y + 42, 28, i == 0 ? C::Circle : C::White, sk[i].btn, CENTER );
+		u.Text( x + 80, y + 42, 28, C::White, sk[i].btn, CENTER );
 		u.Text( x + 80, y + 82, 20, ready ? C::White : C::Grey, sk[i].name, CENTER );
+	}
+	// what □ and ✕ do right now
+	{
+		const char *a1 = "PATEAR", *a2 = "PASAR";
+		if ( g.cfg.sport == SPORT_HOCKEY ) a1 = "DISPARAR";
+		if ( g.HeldSport() ) { a1 = g.holder == g.human ? "LANZAR" : "ROBAR"; a2 = g.holder == g.human ? "PASAR" : "ROBAR"; }
+		if ( g.Volley() ) { a1 = g.serving && g.holder == g.human ? "SACAR" : "REMATAR"; a2 = "COLOCAR"; }
+		char hint[96];
+		snprintf( hint, sizeof( hint ), "□ %s     ✕ %s", a1, a2 );
+		u.Text( 1520, 925, 22, C::Grey, hint, CENTER );
+	}
+	if ( g.Volley() )
+	{
+		int t = g.lastHitter >= 0 ? g.p[g.lastHitter].team : -1;
+		if ( g.serving ) u.Textf( 960, 220, 26, C::Accent, CENTER, "Saca el equipo %s", TEAM_NAMES[g.serveTeam] );
+		else if ( t >= 0 ) u.Textf( 960, 220, 24, TEAM_COL[t], CENTER, "Toques %s: %d de 3", TEAM_NAMES[t], g.touches[t] );
+		if ( g.serving && g.holder == g.human ) u.Text( 960, 860, 40, C::Square, "□ SACAR", CENTER );
 	}
 	// shot charge
 	if ( g.charge > 0 )

@@ -14,6 +14,9 @@ static const float GOAL_H = 2.0f;
 static const float GOAL_DEPTH = 1.2f;
 static const float CHAIR_R = 0.60f;
 static const float MAX_STAB = 100.0f;
+// basketball hoops and volleyball net
+static const float HOOP_X = 12.4f, RIM_Y = 2.75f, RIM_R = 0.42f, BOARD_X = 12.95f;
+static const float NET_H = 2.1f;
 
 enum Skill { SK_TURBO, SK_MAGNET, SK_CHAOS, SK_COUNT };
 enum Phase { PH_COUNTDOWN, PH_PLAYING, PH_GOAL, PH_END };
@@ -25,6 +28,7 @@ struct MatchConfig
 	bool events = true;
 	int humanTeam = TEAM_RED;
 	bool demo = false;          // all bots, never ends (menu background)
+	int arena = 0;
 };
 
 struct PadInput
@@ -70,7 +74,13 @@ struct GameEvents
 	int knocked = -1, knockedBy = -1;
 	int skillUser = -1, skill = -1;
 	int eventStarted = EV_NONE;
+	int points = 1;
+	bool basket = false, triple = false, volleyPoint = false, fault = false, steal = false;
+	int stealer = -1;
+	bool cartHit = false;
 };
+
+struct Cart { bool active = false; Vec3 pos, vel; float spawn = 10; };
 
 extern const char *EVENT_NAMES[EV_COUNT];
 extern const char *EVENT_SUBS[EV_COUNT];
@@ -98,6 +108,17 @@ struct Game
 	float specialAt = -10;
 	int passFrom = -1;
 	float passAt = -10;
+	// ball in the hand (basketball, handball) and volleyball state
+	int holder = -1;
+	float holdT = 0, stealCd = 0;
+	int touches[2] = { 0, 0 };
+	int lastHitter = -1, serveTeam = 0;
+	bool serving = false;
+	float serveT = 0;
+	int shooter = -1;
+	Vec3 shotFrom;
+	float prevBallY = 0;
+	Cart cart;
 	char banner[96] = "";
 	float bannerT = 0;
 	int bannerTeam = -1;
@@ -109,6 +130,10 @@ struct Game
 	const char *StageLabel() const;
 	float SpeedMul() const;
 	void SetBanner( const char *text, float t, int team = -1 );
+	bool HeldSport() const { return cfg.sport == SPORT_BASKETBALL || cfg.sport == SPORT_HANDBALL; }
+	bool Volley() const { return cfg.sport == SPORT_VOLLEYBALL; }
+	bool GoalSport() const { return cfg.sport == SPORT_FOOTBALL || cfg.sport == SPORT_HOCKEY || cfg.sport == SPORT_HANDBALL; }
+	int Target() const;
 
 private:
 	int m_pendingKickoff = -1;
@@ -125,4 +150,18 @@ private:
 	void Clock( float dt, GameEvents &ev );
 	void Events( float dt, GameEvents &ev );
 	void EndMatch( GameEvents &ev );
+	// sports with the ball in the hand / volleyball (game_sports.cpp)
+	void Score( int team, int pts, int scorer, GameEvents &ev, bool own );
+	bool ShootHeld( int idx, float charge, Vec3 dir, GameEvents &ev );
+	bool PassHeld( int idx, Vec3 dir, bool high, GameEvents &ev );
+	bool Slap( int idx, GameEvents &ev );
+	bool VolleyHit( int idx, bool attack, GameEvents &ev, float reach = 1.9f );
+	void UpdateHeldBot( int idx, float dt, GameEvents &ev );
+	void UpdateVolleyBot( int idx, float dt, GameEvents &ev );
+	void HeldPhysics( float dt, GameEvents &ev );
+	void VolleyPhysics( float dt, GameEvents &ev );
+	void BasketPhysics( float dt, GameEvents &ev );
+	void CartPhysics( float dt, GameEvents &ev );
+	void PlaceVolley( int serving );
+	Vec3 PredictLanding() const;
 };

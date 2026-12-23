@@ -9,6 +9,7 @@ uniform vec4 u_sunDir;     // xyz: direction towards the sun
 uniform vec4 u_sunColor;   // rgb: sun colour * intensity, w: ambient strength
 uniform vec4 u_camPos;     // xyz: camera position
 uniform vec4 u_shadowInfo; // x: 1/size, y: bias
+uniform vec4 u_fog;        // rgb: fog colour, w: distance where it starts
 varying vec4 v_world;
 varying vec4 v_normal;
 varying vec4 v_uv;
@@ -50,8 +51,8 @@ void main()
 
 	// soft distance fog (big office hall)
 	float dist = length(u_camPos.xyz - v_world.xyz);
-	float fog = clamp((dist - 18.0) * 0.02, 0.0, 0.45);
-	c = mix(c, vec3(0.62, 0.66, 0.72), fog);
+	float fog = clamp((dist - u_fog.w) * 0.02, 0.0, 0.45);
+	c = mix(c, u_fog.xyz, fog);
 
 	// filmic-ish tone mapping and gamma
 	c = c / (c + vec3(0.75, 0.75, 0.75)) * 1.45;

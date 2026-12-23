@@ -17,12 +17,14 @@ No hace falta copiar ningún archivo extra a la consola.
 | --- | --- |
 | Joystick izquierdo | Mover tu silla |
 | Joystick derecho | Cámara |
-| ✕ (mantener y soltar) | Patear; con la barra llena sale el tiro especial |
-| □ | Pasar |
-| △ | Globo |
-| ○ | Impulso |
-| R1 / L1 / R2 | Turbo / Imán / Caos |
-| L2 | Cambiar al compañero más cerca del balón |
+| □ (mantener y soltar) | Tirar / lanzar / rematar; con la barra llena sale el tiro especial |
+| ✕ | Pasar / colocar |
+| △ | Globo / pase alto |
+| R2 | Impulso |
+| L2 | Turbo |
+| R1 | Imán |
+| L1 | Caos |
+| ○ | Cambiar al compañero más cerca del balón |
 | OPTIONS | Pausa y ajustes |
 
 En los menús: cruceta o joystick para moverse, ✕ aceptar, ○ volver, L1/R1 cambiar de pestaña.
@@ -58,7 +60,7 @@ Para revisar en tu PC: `python tools/modelconv.py` (necesita assimp, numpy y Pil
 Menús completos, partido rápido, torneo de 3 partidos, modo historia (12 departamentos), retos diarios y semanales,
 recompensa diaria, tienda (personajes, sillas, efectos de gol, estelas), perfil con liga y logros, ajustes,
 pausa con OPTIONS, reglas Clásico / A puntos / Caos, desempate 2 vs 2 y muerte súbita, eventos de oficina.
-Deportes listos: Fútbol y Hockey. El progreso se guarda en `/data/caos/perfil.txt`.
+Deportes listos: Fútbol, Hockey, Baloncesto, Voleibol y Balonmano. Escenarios: Oficina Central, Azotea al Atardecer y Sala de Servidores. Carrito desbocado en voleibol y en Caos. El progreso se guarda en `/data/caos/perfil.txt`.
 
 ## Créditos
 

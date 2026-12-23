@@ -4,6 +4,6 @@
 
 struct Textures
 {
-	GLuint white, floorTile, carpet, ice, wood, fabric, ball, wall, ceiling, metal, glass;
+	GLuint white, floorTile, carpet, ice, courtBasket, courtVolley, wood, fabric, ball, ballBasket, ballVolley, ballHand, wall, ceiling, metal, glass, windows;
 	void Create();
 };

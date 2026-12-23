@@ -10,7 +10,7 @@ struct CharacterInfo { const char *id, *name; int price; };
 struct ChairInfo { const char *id, *name; int price; uint32_t frame, metal; float metalness; bool glow; const char *desc; };
 struct ShopItem { const char *id, *name; int price; uint32_t color; const char *desc; };
 struct LeagueInfo { const char *name; int min; };
-struct StoryLevel { const char *id, *dept; int sport; int rules; int diff; int minutes; int reward; const char *desc; };
+struct StoryLevel { const char *id, *dept; int sport; int rules; int diff; int minutes; int reward; const char *desc; int arena; };
 struct Achievement { const char *id, *name, *desc; int reward; };
 
 enum Sport { SPORT_FOOTBALL, SPORT_HOCKEY, SPORT_BASKETBALL, SPORT_VOLLEYBALL, SPORT_HANDBALL, SPORT_DODGEBALL,
@@ -40,6 +40,9 @@ extern const int STORY_COUNT;
 extern const Achievement ACHIEVEMENTS[];
 extern const int ACHIEVEMENT_COUNT;
 extern const int DAILY_REWARDS[7];
+extern const char *ARENA_NAMES[];
+extern const char *ARENA_DESC[];
+extern const int ARENA_TOTAL;
 
 struct Challenge
 {
@@ -80,6 +83,7 @@ struct Settings
 	bool vibration = true, invertX = false, invertY = false, events = true, names = true;
 	int camSpeed = 3;        // 1..5
 	int minutes = 3, rules = RULES_CLASSIC, difficulty = DIFF_NORMAL, sport = SPORT_FOOTBALL;
+	int arena = 0;           // -1 = random
 };
 
 struct Profile

@@ -35,8 +35,13 @@ void Game::Start( const MatchConfig &c )
 	stage = 0;
 	winner = -1;
 	time = 0;
-	target = 5;
-	ballR = c.sport == SPORT_HOCKEY ? 0.22f : 0.33f;
+	target = Target();
+	static const float BALL_RADIUS[SPORT_COUNT] = { 0.33f, 0.22f, 0.24f, 0.3f, 0.22f, 0.3f, 0.3f, 0.3f, 0.3f, 0.3f };
+	ballR = BALL_RADIUS[c.sport];
+	holder = -1;
+	stealCd = 0;
+	serving = false;
+	cart = Cart();
 	event = EV_NONE;
 	nextEvent = Frand( 22, 38 );
 	human = c.demo ? -1 : c.humanTeam * PLAYERS_PER_TEAM;
@@ -77,6 +82,15 @@ void Game::Kickoff( int receivingTeam )
 	charge = 0;
 	specialFrom = -1;
 	passFrom = -1;
+	holder = -1;
+	shooter = -1;
+	if ( HeldSport() )
+	{
+		int h = receivingTeam * PLAYERS_PER_TEAM;
+		holder = p[h].active ? h : h + 1;
+		holdT = 0;
+	}
+	if ( Volley() ) PlaceVolley( receivingTeam );
 }
 
 void Game::MovePlayer( Player &pl, Vec3 wish, bool turbo, float dt )
@@ -238,6 +252,8 @@ void Game::UpdateBot( int idx, float dt, GameEvents &ev )
 				if ( p[i].active && p[i].team != pl.team && !p[i].fallen && Len2D( p[i].pos - pl.pos ) < 4.5f ) { UseSkill( idx, SK_CHAOS, ev ); break; }
 		if ( pl.boostCd <= 0 && Frand( 0, 1 ) < 0.003f * rate ) Boost( pl );
 	}
+	if ( Volley() ) { UpdateVolleyBot( idx, dt, ev ); return; }
+	if ( HeldSport() ) { UpdateHeldBot( idx, dt, ev ); return; }
 
 	int closest = -1;
 	float best = 1e9f;
@@ -332,6 +348,11 @@ void Game::Physics( float dt, GameEvents &ev )
 		if ( pl.pos.x > lx ) { pl.pos.x = lx; pl.vel.x *= -0.3f; }
 		if ( pl.pos.z < -lz ) { pl.pos.z = -lz; pl.vel.z *= -0.3f; }
 		if ( pl.pos.z > lz ) { pl.pos.z = lz; pl.vel.z *= -0.3f; }
+		if ( Volley() )
+		{
+			if ( pl.team == TEAM_RED && pl.pos.x > -0.75f ) { pl.pos.x = -0.75f; pl.vel.x = 0; }
+			if ( pl.team == TEAM_BLUE && pl.pos.x < 0.75f ) { pl.pos.x = 0.75f; pl.vel.x = 0; }
+		}
 	}
 	for ( int i = 0; i < PLAYER_COUNT; i++ )
 		for ( int j = i + 1; j < PLAYER_COUNT; j++ )
@@ -349,6 +370,16 @@ void Game::Physics( float dt, GameEvents &ev )
 				float vi = Dot( p[i].vel, n ), vj = -Dot( p[j].vel, n );
 				float rel = Dot( p[j].vel - p[i].vel, n );
 				if ( rel < 0 ) { p[i].vel += n * ( rel * 0.6f ); p[j].vel -= n * ( rel * 0.6f ); }
+				if ( p[i].team != p[j].team && phase == PH_PLAYING && holder >= 0 && ( holder == i || holder == j ) && stealCd <= 0 && fabsf( rel ) > 1.5f && Frand( 0, 1 ) < 0.25f )
+				{
+					int thief = holder == i ? j : i;
+					holder = thief;
+					holdT = 0;
+					stealCd = 0.85f;
+					p[thief].st.steals++;
+					ev.steal = true;
+					ev.stealer = thief;
+				}
 				if ( p[i].team != p[j].team && phase == PH_PLAYING )
 				{
 					float mi = p[i].turboT > 0 ? 1.6f : 1.0f, mj = p[j].turboT > 0 ? 1.6f : 1.0f;
@@ -358,9 +389,13 @@ void Game::Physics( float dt, GameEvents &ev )
 			}
 		}
 
+	if ( Volley() ) { VolleyPhysics( dt, ev ); return; }
+	if ( HeldSport() ) { HeldPhysics( dt, ev ); if ( holder >= 0 ) return; }
+	prevBallY = ball.pos.y;
 	Ball &b = ball;
 	bool puck = cfg.sport == SPORT_HOCKEY;
-	float gravity = puck ? 0.0f : ( event == EV_MONDAY ? 6.5f : 18.0f );
+	float baseG = cfg.sport == SPORT_BASKETBALL ? 16.5f : cfg.sport == SPORT_HANDBALL ? 14.0f : 18.0f;
+	float gravity = puck ? 0.0f : ( event == EV_MONDAY ? baseG * 0.36f : baseG );
 	b.vel.y -= gravity * dt;
 	if ( event == EV_WIND ) b.vel += wind * dt;
 	b.pos += b.vel * dt;
@@ -368,7 +403,8 @@ void Game::Physics( float dt, GameEvents &ev )
 	{
 		if ( !puck && b.vel.y < -2.0f ) ev.bounced = true;
 		b.pos.y = ballR;
-		b.vel.y = ( !puck && b.vel.y < -1.0f ) ? -b.vel.y * 0.55f : 0.0f;
+		float rest = cfg.sport == SPORT_BASKETBALL ? 0.72f : 0.55f;
+		b.vel.y = ( !puck && b.vel.y < -1.0f ) ? -b.vel.y * rest : 0.0f;
 		float fr = puck ? 0.22f : ( event == EV_COFFEE ? 0.35f : 0.75f );
 		float f = Clampf( 1.0f - fr * dt, 0, 1 );
 		b.vel.x *= f; b.vel.z *= f;
@@ -403,7 +439,8 @@ void Game::Physics( float dt, GameEvents &ev )
 		float endX = s * FIELD_HALF_X;
 		bool past = s > 0 ? b.pos.x > endX - ballR : b.pos.x < endX + ballR;
 		if ( !past ) continue;
-		bool inMouth = fabsf( b.pos.z ) < GOAL_HALF_W - ballR && b.pos.y < GOAL_H - ballR;
+		bool insideGoal = GoalSport() && s * b.pos.x > FIELD_HALF_X + 0.05f;   // already behind the line: the net holds it
+		bool inMouth = insideGoal || ( GoalSport() && fabsf( b.pos.z ) < GOAL_HALF_W - ballR && b.pos.y < GOAL_H - ballR );
 		if ( !inMouth )
 		{
 			if ( fabsf( b.pos.x ) < FIELD_HALF_X + 0.1f )
@@ -422,26 +459,13 @@ void Game::Physics( float dt, GameEvents &ev )
 			if ( s * b.pos.x > FIELD_HALF_X + ballR && phase == PH_PLAYING )
 			{
 				int scorer = s > 0 ? TEAM_RED : TEAM_BLUE;
-				score[scorer]++;
-				ev.goal = true;
-				ev.goalTeam = scorer;
 				int who = ball.lastTouch;
-				ev.scorer = who;
-				if ( who >= 0 )
-				{
-					if ( p[who].team == scorer )
-					{
-						p[who].st.goals++;
-						if ( specialFrom == who && time - specialAt < 2.5f ) p[who].st.specialGoals++;
-					}
-					else ev.ownGoal = true;
-				}
-				m_pendingKickoff = 1 - scorer;
-				phase = PH_GOAL;
-				phaseTimer = 2.6f;
+				Score( scorer, 1, who, ev, who >= 0 && p[who].team != scorer );
 			}
 		}
 	}
+	if ( cfg.sport == SPORT_BASKETBALL ) BasketPhysics( dt, ev );
+	if ( HeldSport() ) return;   // nobody kicks a ball that is carried by hand
 
 	for ( int i = 0; i < PLAYER_COUNT; i++ )
 	{
@@ -543,7 +567,7 @@ GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput )
 		phaseTimer -= dt;
 		if ( phaseTimer <= 0 )
 		{
-			bool reached = cfg.rules == RULES_POINTS && ( score[0] >= target || score[1] >= target );
+			bool reached = cfg.rules == RULES_POINTS && ( score[0] >= Target() || score[1] >= Target() );
 			if ( !cfg.demo && ( stage == 2 || reached ) ) { EndMatch( ev ); return ev; }
 			if ( cfg.demo && ( score[0] >= 9 || score[1] >= 9 ) ) score[0] = score[1] = 0;
 			Kickoff( m_pendingKickoff );
@@ -580,21 +604,46 @@ GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput )
 			MovePlayer( me, wish, false, dt );
 			Vec3 dir = Len2D( wish ) > 0.2f ? wish : Vec3( cosf( me.heading ), 0, sinf( me.heading ) );
 			if ( in.kickHeld ) charge = Clampf( charge + dt * 1.25f, 0, 1 );
-			else if ( charge > 0 )
+			bool release = !in.kickHeld && charge > 0;
+			float shotCharge = charge;
+			if ( release ) charge = 0;
+			if ( Volley() )
 			{
-				bool special = charge >= 0.98f;
-				float power = special ? 25.0f : 9.0f + charge * 13.0f;
-				if ( TryKick( me, power, special ? 1.5f : 0.6f + charge * 2.0f, dir, ev ) && special )
-				{
-					me.st.specials++;
-					specialFrom = human;
-					specialAt = time;
-					ev.special = true;
-				}
-				charge = 0;
+				if ( release ) VolleyHit( human, true, ev, 2.2f );
+				if ( in.pass || in.lob ) VolleyHit( human, false, ev, 2.2f );
+				// automatic bump so the ball does not fall right next to you
+				Vec3 d = ball.pos - me.pos;
+				d.y = 0;
+				if ( !serving && Len2D( d ) < 1.2f && ball.pos.y < 1.1f && ball.vel.y < 0 && ball.pos.x * ( me.team == TEAM_RED ? -1.0f : 1.0f ) > 0 )
+					VolleyHit( human, false, ev, 1.2f );
 			}
-			if ( in.lob ) TryKick( me, 10.0f, 8.0f, dir, ev );
-			if ( in.pass ) TryPass( me, wish, ev );
+			else if ( HeldSport() )
+			{
+				if ( release )
+				{
+					if ( holder == human ) ShootHeld( human, shotCharge, wish, ev );
+					else Slap( human, ev );
+				}
+				if ( in.pass ) { if ( holder == human ) PassHeld( human, wish, false, ev ); else Slap( human, ev ); }
+				if ( in.lob && holder == human ) PassHeld( human, wish, true, ev );
+			}
+			else
+			{
+				if ( release )
+				{
+					bool special = shotCharge >= 0.98f;
+					float power = special ? 25.0f : 9.0f + shotCharge * 13.0f;
+					if ( TryKick( me, power, special ? 1.5f : 0.6f + shotCharge * 2.0f, dir, ev ) && special )
+					{
+						me.st.specials++;
+						specialFrom = human;
+						specialAt = time;
+						ev.special = true;
+					}
+				}
+				if ( in.lob ) TryKick( me, 10.0f, 8.0f, dir, ev );
+				if ( in.pass ) TryPass( me, wish, ev );
+			}
 			if ( in.boost ) Boost( me );
 			for ( int s = 0; s < SK_COUNT; s++ ) if ( in.skill[s] ) UseSkill( human, s, ev );
 		}
@@ -604,6 +653,7 @@ GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput )
 		if ( i != human && p[i].active && !p[i].fallen ) UpdateBot( i, dt, ev );
 
 	Physics( dt, ev );
+	CartPhysics( dt, ev );
 	Clock( dt, ev );
 	Events( dt, ev );
 	return ev;
