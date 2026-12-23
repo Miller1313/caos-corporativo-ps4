@@ -280,7 +280,8 @@ void Game::UpdateBot( int idx, float dt, GameEvents &ev )
 	if ( closest == idx )
 	{
 		Vec3 toGoal = Norm( goal - ball.pos );
-		Vec3 behind = ball.pos - toGoal * ( CHAIR_R + ballR + 0.25f );
+		bool ice = cfg.sport == SPORT_HOCKEY;
+		Vec3 behind = ball.pos - toGoal * ( CHAIR_R + ballR + ( ice ? 0.9f : 0.25f ) );
 		Vec3 toBehind = behind - pl.pos;
 		toBehind.y = 0;
 		Vec3 toBall = ball.pos - pl.pos;
@@ -290,7 +291,11 @@ void Game::UpdateBot( int idx, float dt, GameEvents &ev )
 		{
 			Vec3 sideStep( -toGoal.z, 0, toGoal.x );
 			if ( Dot( sideStep, pl.pos - ball.pos ) < 0 ) sideStep = sideStep * -1.0f;
-			wish = Norm( toBehind ) + sideStep * 0.6f;
+			// on the wrong side of the puck: go around it wide and slow, never through it
+			bool wrongSide = Dot( pl.pos - ball.pos, toGoal ) > 0;
+			float sideW = ice ? ( wrongSide ? 1.6f : 1.0f ) : 0.6f;
+			wish = Norm( Norm( toBehind ) + sideStep * sideW );
+			if ( ice && Len2D( toBall ) < 2.5f ) wish = wish * 0.6f;
 		}
 		else
 			wish = Norm( toBall );
@@ -493,7 +498,19 @@ void Game::Physics( float dt, GameEvents &ev )
 			Vec3 n = d * ( 1.0f / l );
 			b.pos += n * ( minD - l );
 			float rel = Dot( pl.vel - b.vel, n );
-			if ( rel > 0 ) b.vel += n * ( rel * 1.25f );
+			if ( rel > 0 )
+			{
+				Vec3 ownDir( pl.team == TEAM_RED ? -1.0f : 1.0f, 0, 0 );
+				float towardOwn = Dot( n, ownDir );
+				if ( !pl.human && towardOwn > 0.25f )
+				{
+					// deflect to the side, much softer
+					Vec3 side( 0, 0, n.z >= 0 ? 1.0f : -1.0f );
+					b.vel.x *= 0.3f;
+					b.vel += side * ( rel * 0.5f );
+				}
+				else b.vel += n * ( rel * 1.25f );
+			}
 			if ( ball.lastTouch != i || time - ball.lastTouchTime > 0.5f ) Touch( i );
 		}
 	}
