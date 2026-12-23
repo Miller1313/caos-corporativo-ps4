@@ -425,12 +425,13 @@ static void BuildSportProps()
 	s_maskSport = SPORT_BIT( SPORT_BASKETBALL );
 	if ( const Model *aro = GetProp( "aro_basket" ) )
 	{
-		// the rim of the model points to -Z: turn it towards the middle, rim height = RIM_Y
+		// the rim of the model points to +Z (near the far end of the model): turn it towards the middle, rim height = RIM_Y
 		float k = 3.7f / fmaxf( aro->bmax.y - aro->bmin.y, 1e-4f );
+		float rimZ = aro->bmax.z - 0.23f;
 		for ( int s = -1; s <= 1; s += 2 )
 		{
 			Mat4 centre = Translate( -( aro->bmin.x + aro->bmax.x ) * 0.5f, -aro->bmin.y, 0 );
-			Mat4 xf = Mul( Mul( Translate( s * ( HOOP_X + 0.045f ), 0, 0 ), RotY( s * 1.5708f ) ), Mul( Scale( k, k, k ), centre ) );
+			Mat4 xf = Mul( Mul( Translate( s * ( HOOP_X + rimZ * k ), 0, 0 ), RotY( -s * 1.5708f ) ), Mul( Scale( k, k, k ), centre ) );
 			PlaceProp( aro, xf, true );
 		}
 		FlushProps();
