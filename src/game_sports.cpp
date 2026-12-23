@@ -12,6 +12,11 @@ int Game::Target() const
 	case SPORT_BASKETBALL: return 15;
 	case SPORT_VOLLEYBALL: return 11;
 	case SPORT_HANDBALL: return 7;
+	case SPORT_DODGEBALL: return 9;
+	case SPORT_RACE: return 20;
+	case SPORT_FLAG: return 3;
+	case SPORT_BOWLING: return 15;
+	case SPORT_ROYALE: return 3;
 	default: return 5;
 	}
 }
@@ -94,7 +99,7 @@ bool Game::PassHeld( int idx, Vec3 dir, bool high, GameEvents &ev )
 	}
 	if ( best < 0 ) return false;
 	Vec3 aim = p[best].pos + p[best].vel * 0.45f;
-	float g = cfg.sport == SPORT_BASKETBALL ? BASKET_G : HAND_G;
+	float g = cfg.sport == SPORT_BASKETBALL ? BASKET_G : cfg.sport == SPORT_DODGEBALL ? 9.0f : HAND_G;
 	float dx = aim.x - ball.pos.x, dz = aim.z - ball.pos.z, d = sqrtf( dx * dx + dz * dz );
 	float ft = Clampf( d / 16.0f, 0.35f, 0.9f ) * ( high ? 1.6f : 1.0f );
 	ball.vel = Vec3( dx / ft, ( 1.3f - ball.pos.y ) / ft + 0.5f * g * ft, dz / ft );

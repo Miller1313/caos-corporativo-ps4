@@ -1,6 +1,6 @@
 # Caos Corporativo — PS4 (GoldHEN)
 
-Fútbol 3 vs 3 en sillas de oficina, hecho desde cero para PS4 con homebrew habilitado (GoldHEN).
+Deportes 3 vs 3 en sillas de oficina, hecho desde cero para PS4 con homebrew habilitado (GoldHEN).
 
 ## Instalar
 
@@ -60,10 +60,11 @@ Para revisar en tu PC: `python tools/modelconv.py` (necesita assimp, numpy y Pil
 Menús completos, partido rápido, torneo de 3 partidos, modo historia (12 departamentos), retos diarios y semanales,
 recompensa diaria, tienda (personajes, sillas, efectos de gol, estelas), perfil con liga y logros, ajustes,
 pausa con OPTIONS, reglas Clásico / A puntos / Caos, desempate 2 vs 2 y muerte súbita, eventos de oficina.
-Deportes listos: Fútbol, Hockey, Baloncesto, Voleibol y Balonmano. Escenarios: Oficina Central, Azotea al Atardecer y Sala de Servidores. Carrito desbocado en voleibol y en Caos. El progreso se guarda en `/data/caos/perfil.txt`.
+Deportes (10): Fútbol, Hockey, Baloncesto, Voleibol, Balonmano, Quemado, Carrera, Bandera, Bolos y Silla Royale. Escenarios (6): Oficina Central, Azotea al Atardecer, Sala de Servidores, Cafetería, Estacionamiento y Plaza de Mérida. La tienda muestra una vista previa 3D de personajes, sillas, efectos de gol y estelas. Carrito desbocado en voleibol y en Caos. El progreso se guarda en `/data/caos/perfil.txt`.
 
 ## Créditos
 
 - PS4GL_GNM — MIT, ver `third_party/ps4gl/LICENSE`.
 - OpenOrbis PS4 Toolchain — GPL-3.0 (herramienta de compilación).
-- Fuente DejaVu Sans Bold — licencia libre de Bitstream Vera / DejaVu.
+- Fuentes Montserrat Bold y Anton — SIL Open Font License 1.1.
+- Símbolos de DejaVu Sans Bold — licencia libre de Bitstream Vera / DejaVu.

@@ -14,7 +14,7 @@ const char *SPORT_DESC[SPORT_COUNT] = {
 	"3 toques, sin doble toque", "Lleva el balón en la mano y lánzalo a la portería", "Quema a los rivales; gana el último en pie",
 	"Pista gigante con turbos y obstáculos", "Roba la bandera rival y llévala a tu base", "Tumba las papeleras del rival",
 	"Sin balón: tumba a todos los rivales" };
-const bool SPORT_READY[SPORT_COUNT] = { true, true, true, true, true, false, false, false, false, false };
+const bool SPORT_READY[SPORT_COUNT] = { true, true, true, true, true, true, true, true, true, true };
 const char *RULES_NAMES[RULES_COUNT] = { "Clásico", "A puntos", "Caos" };
 const char *RULES_DESC[RULES_COUNT] = { "Por tiempo, con desempate y muerte súbita", "Gana el primero en llegar a la meta",
 										"Habilidades más rápidas, bots con poderes y eventos" };
@@ -58,16 +58,16 @@ const int LEAGUE_COUNT = sizeof( LEAGUES ) / sizeof( LEAGUES[0] );
 
 const StoryLevel STORY[] = {
 	{ "s1", "Contabilidad", SPORT_FOOTBALL, RULES_CLASSIC, DIFF_EASY, 2, 200, "Los contadores juegan con calculadora en mano", 0 },
-	{ "s2", "Recursos Humanos", SPORT_BASKETBALL, RULES_CLASSIC, DIFF_EASY, 2, 250, "Te entrevistan en la cancha", 0 },
+	{ "s2", "Recursos Humanos", SPORT_BASKETBALL, RULES_CLASSIC, DIFF_EASY, 2, 250, "Te entrevistan en la cancha", 3 },
 	{ "s3", "Sistemas", SPORT_HOCKEY, RULES_CLASSIC, DIFF_NORMAL, 2, 300, "Ellos conocen cada cable del cuarto de servidores", 2 },
 	{ "s4", "Mercadeo", SPORT_VOLLEYBALL, RULES_CLASSIC, DIFF_NORMAL, 3, 350, "Saben vender cada remate", 1 },
 	{ "s5", "Logística", SPORT_HANDBALL, RULES_CLASSIC, DIFF_NORMAL, 2, 400, "Entregan el balón a domicilio", 1 },
-	{ "s6", "Ventas", SPORT_DODGEBALL, RULES_POINTS, DIFF_NORMAL, 3, 450, "Te lanzan ofertas… y balonazos", 0 },
-	{ "s7", "Mensajería", SPORT_RACE, RULES_POINTS, DIFF_NORMAL, 3, 500, "Nadie corre más rápido en silla", 1 },
+	{ "s6", "Ventas", SPORT_DODGEBALL, RULES_POINTS, DIFF_NORMAL, 3, 450, "Te lanzan ofertas… y balonazos", 3 },
+	{ "s7", "Mensajería", SPORT_RACE, RULES_POINTS, DIFF_NORMAL, 3, 500, "Nadie corre más rápido en silla", 4 },
 	{ "s8", "Seguridad", SPORT_FLAG, RULES_CLASSIC, DIFF_HARD, 3, 550, "Cuidan su bandera con la vida", 2 },
-	{ "s9", "Mantenimiento", SPORT_BOWLING, RULES_CLASSIC, DIFF_HARD, 2, 600, "Expertos en tumbar papeleras", 0 },
+	{ "s9", "Mantenimiento", SPORT_BOWLING, RULES_CLASSIC, DIFF_HARD, 2, 600, "Expertos en tumbar papeleras", 4 },
 	{ "s10", "Finanzas", SPORT_BASKETBALL, RULES_CHAOS, DIFF_HARD, 3, 700, "Invierten todo en triples", 1 },
-	{ "s11", "Junta Directiva", SPORT_ROYALE, RULES_POINTS, DIFF_HARD, 3, 800, "Solo uno se queda con la silla", 1 },
+	{ "s11", "Junta Directiva", SPORT_ROYALE, RULES_POINTS, DIFF_HARD, 3, 800, "Solo uno se queda con la silla", 5 },
 	{ "s12", "El CEO", SPORT_FOOTBALL, RULES_CHAOS, DIFF_HARD, 3, 1500, "La final: ganarle al jefe de jefes", 2 } };
 const int STORY_COUNT = sizeof( STORY ) / sizeof( STORY[0] );
 
@@ -91,9 +91,10 @@ const Achievement ACHIEVEMENTS[] = {
 const int ACHIEVEMENT_COUNT = sizeof( ACHIEVEMENTS ) / sizeof( ACHIEVEMENTS[0] );
 
 const int DAILY_REWARDS[7] = { 60, 90, 120, 160, 220, 300, 600 };
-const char *ARENA_NAMES[] = { "Oficina Central", "Azotea al Atardecer", "Sala de Servidores" };
-const char *ARENA_DESC[] = { "Cubículos, papeles y caos corporativo", "Sobre la ciudad, con el sol cayendo", "Noche de neón entre racks parpadeantes" };
-const int ARENA_TOTAL = 3;
+const char *ARENA_NAMES[] = { "Oficina Central", "Azotea al Atardecer", "Sala de Servidores", "Cafetería", "Estacionamiento", "Plaza de Mérida" };
+const char *ARENA_DESC[] = { "Cubículos, papeles y caos corporativo", "Sobre la ciudad, con el sol cayendo", "Noche de neón entre racks parpadeantes",
+							  "Mesas, café recién hecho y olor a pan", "Columnas, carros estacionados y luces frías", "Casas coloniales y la Sierra Nevada de fondo" };
+const int ARENA_TOTAL = 6;
 
 static const char *SAVE_DIR = "/data/caos";
 static const char *SAVE_FILE = "/data/caos/perfil.txt";
@@ -448,7 +449,7 @@ void Profile::Load()
 			g.rules = n[7] < 0 || n[7] >= RULES_COUNT ? 0 : n[7];
 			g.difficulty = n[8] < 0 || n[8] >= DIFF_COUNT ? 1 : n[8];
 			g.sport = n[9] < 0 || n[9] >= SPORT_COUNT || !SPORT_READY[n[9]] ? 0 : n[9];
-			if ( n.size() >= 11 ) g.arena = n[10] < -1 || n[10] >= 3 ? 0 : n[10];
+			if ( n.size() >= 11 ) g.arena = n[10] < -1 || n[10] >= ARENA_TOTAL ? 0 : n[10];
 		}
 	}
 	fclose( f );

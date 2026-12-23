@@ -60,6 +60,7 @@ void Game::Start( const MatchConfig &c )
 
 void Game::Kickoff( int receivingTeam )
 {
+	for ( int i = 0; i < PLAYER_COUNT; i++ ) if ( !p[i].benched && !p[i].active ) p[i].active = true;
 	static const Vec3 spots[PLAYERS_PER_TEAM] = { Vec3( -2.5f, 0, 0 ), Vec3( -7.0f, 0, -3.5f ), Vec3( -7.0f, 0, 3.5f ) };
 	for ( int i = 0; i < PLAYER_COUNT; i++ )
 	{
@@ -91,6 +92,7 @@ void Game::Kickoff( int receivingTeam )
 		holdT = 0;
 	}
 	if ( Volley() ) PlaceVolley( receivingTeam );
+	ModeKickoff( receivingTeam );
 }
 
 void Game::MovePlayer( Player &pl, Vec3 wish, bool turbo, float dt )
@@ -201,6 +203,7 @@ void Game::Hit( int idx, float dmg, Vec3 dir, float force, int by, GameEvents &e
 	q.stab = q.stab - dmg < 0 ? 0 : q.stab - dmg;
 	q.sinceHit = 0;
 	q.hitCd = 0.35f;
+	q.lastHitBy = by;
 	q.vel += Norm( dir ) * force * 0.5f;
 	if ( q.stab <= 0 )
 	{
@@ -242,6 +245,14 @@ void Game::UpdateBot( int idx, float dt, GameEvents &ev )
 	float side = pl.team == TEAM_RED ? 1.0f : -1.0f;
 	Vec3 goal( side * ( FIELD_HALF_X + 0.5f ), 0, 0 );
 	Vec3 ownGoal( -side * FIELD_HALF_X, 0, 0 );
+	if ( cfg.sport == SPORT_BOWLING )
+	{
+		int rival = 1 - pl.team, n = 0;
+		Vec3 c;
+		for ( int k = 0; k < PINS; k++ ) if ( !pins[rival][k].down ) { c += pins[rival][k].pos; n++; }
+		goal = n ? c * ( 1.0f / n ) : PinSpot( rival, 0 );
+		ownGoal = PinSpot( pl.team, 0 );
+	}
 	float rate = cfg.rules == RULES_CHAOS ? 2.0f : 1.0f;
 
 	if ( phase == PH_PLAYING )
@@ -253,6 +264,7 @@ void Game::UpdateBot( int idx, float dt, GameEvents &ev )
 		if ( pl.boostCd <= 0 && Frand( 0, 1 ) < 0.003f * rate ) Boost( pl );
 	}
 	if ( Volley() ) { UpdateVolleyBot( idx, dt, ev ); return; }
+	if ( Dodge() || NoBall() ) { ModeBot( idx, dt, ev ); return; }
 	if ( HeldSport() ) { UpdateHeldBot( idx, dt, ev ); return; }
 
 	int closest = -1;
@@ -348,7 +360,7 @@ void Game::Physics( float dt, GameEvents &ev )
 		if ( pl.pos.x > lx ) { pl.pos.x = lx; pl.vel.x *= -0.3f; }
 		if ( pl.pos.z < -lz ) { pl.pos.z = -lz; pl.vel.z *= -0.3f; }
 		if ( pl.pos.z > lz ) { pl.pos.z = lz; pl.vel.z *= -0.3f; }
-		if ( Volley() )
+		if ( Volley() || Dodge() )
 		{
 			if ( pl.team == TEAM_RED && pl.pos.x > -0.75f ) { pl.pos.x = -0.75f; pl.vel.x = 0; }
 			if ( pl.team == TEAM_BLUE && pl.pos.x < 0.75f ) { pl.pos.x = 0.75f; pl.vel.x = 0; }
@@ -390,6 +402,7 @@ void Game::Physics( float dt, GameEvents &ev )
 		}
 
 	if ( Volley() ) { VolleyPhysics( dt, ev ); return; }
+	if ( Dodge() || NoBall() ) { ModePhysics( dt, ev ); return; }
 	if ( HeldSport() ) { HeldPhysics( dt, ev ); if ( holder >= 0 ) return; }
 	prevBallY = ball.pos.y;
 	Ball &b = ball;
@@ -443,7 +456,7 @@ void Game::Physics( float dt, GameEvents &ev )
 		bool inMouth = insideGoal || ( GoalSport() && fabsf( b.pos.z ) < GOAL_HALF_W - ballR && b.pos.y < GOAL_H - ballR );
 		if ( !inMouth )
 		{
-			if ( fabsf( b.pos.x ) < FIELD_HALF_X + 0.1f )
+			if ( !GoalSport() || fabsf( b.pos.x ) < FIELD_HALF_X + 0.1f )
 			{
 				b.pos.x = endX - s * ballR;
 				b.vel.x = -s * fabsf( b.vel.x ) * 0.7f;
@@ -465,6 +478,7 @@ void Game::Physics( float dt, GameEvents &ev )
 		}
 	}
 	if ( cfg.sport == SPORT_BASKETBALL ) BasketPhysics( dt, ev );
+	if ( cfg.sport == SPORT_BOWLING ) PinPhysics( dt, ev );
 	if ( HeldSport() ) return;   // nobody kicks a ball that is carried by hand
 
 	for ( int i = 0; i < PLAYER_COUNT; i++ )
@@ -517,7 +531,7 @@ void Game::Clock( float dt, GameEvents &ev )
 			for ( int k = PLAYERS_PER_TEAM - 1; k >= 0; k-- )
 			{
 				int i = t * PLAYERS_PER_TEAM + k;
-				if ( !p[i].human && p[i].active ) { p[i].active = false; p[i].pos = Vec3( 0, -50, 0 ); break; }
+				if ( !p[i].human && p[i].active ) { p[i].active = false; p[i].benched = true; p[i].pos = Vec3( 0, -50, 0 ); break; }
 			}
 		SetBanner( "¡EMPATE! DESEMPATE 2 VS 2 (1 MIN)", 2.4f );
 	}
@@ -607,7 +621,8 @@ GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput )
 			bool release = !in.kickHeld && charge > 0;
 			float shotCharge = charge;
 			if ( release ) charge = 0;
-			if ( Volley() )
+			if ( Dodge() || NoBall() ) ModeHuman( release, shotCharge, in.pass, in.lob, wish, ev );
+			else if ( Volley() )
 			{
 				if ( release ) VolleyHit( human, true, ev, 2.2f );
 				if ( in.pass || in.lob ) VolleyHit( human, false, ev, 2.2f );

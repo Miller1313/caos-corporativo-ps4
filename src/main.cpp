@@ -37,11 +37,13 @@ struct DrawItem
 	Material mat;
 	bool castShadow;
 	uint32_t sportMask, arenaMask;   // where this item is shown
+	bool roof;                       // hidden when the camera is up high (menus)
 };
 
 static std::vector<DrawItem> s_static;
 static uint32_t s_maskSport = 0xFFFFFFFFu, s_maskArena = 0xFFFFFFFFu;
-enum { ARENA_OFFICE, ARENA_ROOFTOP, ARENA_SERVERS, ARENA_COUNT };
+static bool s_roof = false;
+enum { ARENA_OFFICE, ARENA_ROOFTOP, ARENA_SERVERS, ARENA_CAFE, ARENA_PARKING, ARENA_MERIDA, ARENA_COUNT };
 #define SPORT_BIT( s ) ( 1u << ( s ) )
 #define ARENA_BIT( a ) ( 1u << ( a ) )
 
@@ -145,6 +147,7 @@ static void AddStatic( const MeshData &d, const Material &m, bool shadow )
 	it.castShadow = shadow;
 	it.sportMask = s_maskSport;
 	it.arenaMask = s_maskArena;
+	it.roof = s_roof;
 	s_static.push_back( it );
 }
 
@@ -165,7 +168,8 @@ static void BuildArena()
 		MeshData d;
 		PLACE( d, AddPlane( FIELD_HALF_X * 2, FIELD_HALF_Z * 2, 1, 1 ), Translate( 0, 0.01f, 0 ) );
 		s_maskArena = 0xFFFFFFFFu;
-		s_maskSport = SPORT_BIT( SPORT_FOOTBALL ) | SPORT_BIT( SPORT_HANDBALL );
+		s_maskSport = SPORT_BIT( SPORT_FOOTBALL ) | SPORT_BIT( SPORT_HANDBALL ) | SPORT_BIT( SPORT_DODGEBALL ) | SPORT_BIT( SPORT_RACE ) |
+		              SPORT_BIT( SPORT_FLAG ) | SPORT_BIT( SPORT_BOWLING ) | SPORT_BIT( SPORT_ROYALE );
 		AddStatic( d, Mat( s_tex.carpet, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		s_maskSport = SPORT_BIT( SPORT_HOCKEY );
 		AddStatic( d, Mat( s_tex.ice, Vec3( 1, 1, 1 ), 0.85f, 110 ), false );
@@ -186,7 +190,9 @@ static void BuildArena()
 
 		MeshData c;
 		PLACE( c, AddBox( HX * 2, 0.2f, HZ * 2, 0.5f ), Translate( 0, H + 0.1f, 0 ) );
+		s_roof = true;
 		AddStatic( c, Mat( s_tex.ceiling, Vec3( 1, 1, 1 ), 0.0f, 4 ), false );
+		s_roof = false;
 
 		MeshData base;   // dark baseboards
 		PLACE( base, AddBox( HX * 2 - 0.6f, 0.15f, 0.06f ), Translate( 0, 0.075f, -HZ + 0.18f ) );
@@ -214,7 +220,9 @@ static void BuildArena()
 		for ( int ix = -3; ix <= 3; ix++ )
 			for ( int iz = -2; iz <= 2; iz++ )
 				PLACE( d, AddBox( 2.4f, 0.06f, 0.8f ), Translate( ix * 8.0f, H - 0.05f, iz * 8.0f ) );
+		s_roof = true;
 		AddStatic( d, Mat( s_tex.white, Vec3( 1.0f, 0.98f, 0.92f ), 0, 4, 1.2f ), false );
+		s_roof = false;
 	}
 	s_maskArena = 0xFFFFFFFFu;
 	{	// boards around the field (glossy white plastic), open at the goal mouths
@@ -429,7 +437,9 @@ static void BuildServerRoom()
 		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( HX, H / 2, 0 ) );
 		PLACE( c, AddBox( HX * 2, 0.2f, HZ * 2, 0.5f ), Translate( 0, H + 0.1f, 0 ) );
 		AddStatic( w, Mat( s_tex.wall, Vec3( 0.22f, 0.24f, 0.3f ), 0.1f, 20 ), false );
+		s_roof = true;
 		AddStatic( c, Mat( s_tex.ceiling, Vec3( 0.15f, 0.16f, 0.2f ), 0.0f, 4 ), false );
+		s_roof = false;
 	}
 	{
 		MeshData racks, green, cyan, strips;
@@ -449,7 +459,223 @@ static void BuildServerRoom()
 		AddStatic( racks, Mat( s_tex.metal, Vec3( 0.07f, 0.08f, 0.1f ), 0.7f, 90 ), true );
 		AddStatic( green, Mat( s_tex.white, Vec3( 0.2f, 1.0f, 0.4f ), 0, 4, 1.4f ), false );
 		AddStatic( cyan, Mat( s_tex.white, Vec3( 0.1f, 0.85f, 1.0f ), 0, 4, 1.4f ), false );
+		s_roof = true;
 		AddStatic( strips, Mat( s_tex.white, Vec3( 0.3f, 0.8f, 1.0f ), 0, 4, 1.2f ), false );
+		s_roof = false;
+	}
+	s_maskArena = 0xFFFFFFFFu;
+}
+
+// Cafetería: warm room with tables, the counter and coffee machines
+static void BuildCafe()
+{
+	s_maskArena = ARENA_BIT( ARENA_CAFE );
+	s_maskSport = 0xFFFFFFFFu;
+	const float HX = 26.0f, HZ = 19.0f, H = 5.5f;
+	{
+		MeshData d;
+		d.AddPlane( HX * 2, HZ * 2, HX * 0.7f, HZ * 0.7f );
+		AddStatic( d, Mat( s_tex.floorTile, Vec3( 0.95f, 0.82f, 0.68f ), 0.45f, 50 ), false );
+	}
+	{
+		MeshData w, c, trim;
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, -HZ ) );
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, HZ ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( -HX, H / 2, 0 ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( HX, H / 2, 0 ) );
+		PLACE( trim, AddBox( HX * 2, 1.1f, 0.34f, 0.5f ), Translate( 0, 0.55f, -HZ + 0.02f ) );
+		PLACE( trim, AddBox( HX * 2, 1.1f, 0.34f, 0.5f ), Translate( 0, 0.55f, HZ - 0.02f ) );
+		PLACE( c, AddBox( HX * 2, 0.2f, HZ * 2, 0.5f ), Translate( 0, H + 0.1f, 0 ) );
+		AddStatic( w, Mat( s_tex.wall, Vec3( 0.96f, 0.85f, 0.7f ), 0.05f, 10 ), false );
+		AddStatic( trim, Mat( s_tex.wood, Vec3( 0.7f, 0.45f, 0.28f ), 0.4f, 40 ), false );
+		s_roof = true;
+		AddStatic( c, Mat( s_tex.ceiling, Vec3( 0.9f, 0.85f, 0.78f ), 0.0f, 4 ), false );
+		s_roof = false;
+	}
+	{	// tables with stools around the field, the counter at the back
+		MeshData tops, legs, stools, counter, machines, cups, lamps;
+		for ( int row = -1; row <= 1; row += 2 )
+			for ( int k = -4; k <= 4; k++ )
+			{
+				float x = k * 5.2f, z = row * 14.0f;
+				if ( row > 0 && fabsf( x ) < 9 ) continue;   // the counter goes there
+				PLACE( tops, AddCylinder( 0.75f, 0.06f, 20 ), Translate( x, 0.74f, z ) );
+				PLACE( legs, AddCylinder( 0.06f, 0.74f, 8 ), Translate( x, 0, z ) );
+				PLACE( legs, AddCylinder( 0.35f, 0.04f, 12 ), Translate( x, 0, z ) );
+				for ( int st = 0; st < 3; st++ )
+				{
+					float a = st * 2.094f + k;
+					PLACE( stools, AddCylinder( 0.22f, 0.08f, 12 ), Translate( x + cosf( a ) * 1.15f, 0.45f, z + sinf( a ) * 1.15f ) );
+					PLACE( legs, AddCylinder( 0.03f, 0.45f, 6 ), Translate( x + cosf( a ) * 1.15f, 0, z + sinf( a ) * 1.15f ) );
+				}
+				PLACE( cups, AddCylinder( 0.05f, 0.1f, 8 ), Translate( x + 0.2f, 0.8f, z ) );
+			}
+		PLACE( counter, AddBox( 14.0f, 1.1f, 1.2f, 0.5f ), Translate( 0, 0.55f, 15.2f ) );
+		PLACE( tops, AddBox( 14.4f, 0.08f, 1.4f ), Translate( 0, 1.14f, 15.2f ) );
+		for ( int k = -2; k <= 2; k++ )
+		{
+			PLACE( machines, AddBox( 0.7f, 0.75f, 0.55f ), Translate( k * 2.6f, 1.55f, 15.4f ) );
+			PLACE( cups, AddCylinder( 0.12f, 0.25f, 10 ), Translate( k * 2.6f + 0.9f, 1.18f, 15.0f ) );
+		}
+		for ( int k = -3; k <= 3; k++ )
+			for ( int r = -1; r <= 1; r += 2 ) PLACE( lamps, AddSphere( 0.32f, 8, 12 ), Translate( k * 6.0f, H - 1.2f, r * 6.0f ) );
+		AddStatic( tops, Mat( s_tex.wood, Vec3( 0.85f, 0.6f, 0.38f ), 0.55f, 60 ), true );
+		AddStatic( legs, Mat( s_tex.metal, Vec3( 0.2f, 0.2f, 0.22f ), 0.8f, 90 ), true );
+		AddStatic( stools, Mat( s_tex.fabric, Vec3( 0.75f, 0.2f, 0.15f ), 0.3f, 30 ), true );
+		AddStatic( counter, Mat( s_tex.wood, Vec3( 0.45f, 0.28f, 0.17f ), 0.4f, 40 ), true );
+		AddStatic( machines, Mat( s_tex.metal, Vec3( 0.75f, 0.76f, 0.8f ), 0.95f, 140 ), true );
+		AddStatic( cups, Mat( s_tex.white, Vec3( 0.97f, 0.96f, 0.93f ), 0.5f, 40 ), false );
+		s_roof = true;
+		AddStatic( lamps, Mat( s_tex.white, Vec3( 1.0f, 0.82f, 0.55f ), 0, 4, 1.3f ), false );
+		s_roof = false;
+	}
+	s_maskArena = 0xFFFFFFFFu;
+}
+
+// Estacionamiento: concrete garage with pillars and parked cars
+static void BuildParking()
+{
+	s_maskArena = ARENA_BIT( ARENA_PARKING );
+	s_maskSport = 0xFFFFFFFFu;
+	const float HX = 30.0f, HZ = 21.0f, H = 4.2f;
+	{
+		MeshData d, lines;
+		d.AddPlane( HX * 2, HZ * 2, HX * 0.4f, HZ * 0.4f );
+		AddStatic( d, Mat( s_tex.floorTile, Vec3( 0.42f, 0.43f, 0.45f ), 0.3f, 30 ), false );
+		for ( int row = -1; row <= 1; row += 2 )
+			for ( int k = -9; k <= 9; k++ ) PLACE( lines, AddBox( 0.12f, 0.02f, 4.5f ), Translate( k * 3.0f, 0.015f, row * 15.5f ) );
+		AddStatic( lines, Mat( s_tex.white, Vec3( 1.0f, 0.85f, 0.1f ), 0.2f, 10, 0.25f ), false );
+	}
+	{
+		MeshData w, c, pillars, bands;
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, -HZ ) );
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, HZ ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( -HX, H / 2, 0 ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( HX, H / 2, 0 ) );
+		PLACE( c, AddBox( HX * 2, 0.4f, HZ * 2, 0.4f ), Translate( 0, H + 0.2f, 0 ) );
+		for ( int k = -3; k <= 3; k++ )
+			for ( int r = -1; r <= 1; r += 2 )
+			{
+				PLACE( pillars, AddBox( 0.8f, H, 0.8f, 0.3f ), Translate( k * 9.0f, H / 2, r * 12.0f ) );
+				PLACE( bands, AddBox( 0.84f, 0.5f, 0.84f ), Translate( k * 9.0f, 0.6f, r * 12.0f ) );
+			}
+		AddStatic( w, Mat( s_tex.wall, Vec3( 0.55f, 0.56f, 0.58f ), 0.05f, 10 ), false );
+		AddStatic( pillars, Mat( s_tex.wall, Vec3( 0.68f, 0.68f, 0.7f ), 0.05f, 10 ), true );
+		AddStatic( bands, Mat( s_tex.white, Vec3( 1.0f, 0.8f, 0.05f ), 0.3f, 20, 0.1f ), false );
+		s_roof = true;
+		AddStatic( c, Mat( s_tex.wall, Vec3( 0.5f, 0.5f, 0.52f ), 0.0f, 4 ), false );
+		s_roof = false;
+	}
+	{	// parked cars and the strip lights
+		MeshData body[4], glass, tires, lights;
+		srand( 31 );
+		for ( int row = -1; row <= 1; row += 2 )
+			for ( int k = -9; k <= 8; k++ )
+			{
+				if ( rand() % 3 == 0 ) continue;
+				float x = k * 3.0f + 1.5f, z = row * 15.5f;
+				MeshData &b = body[rand() % 4];
+				PLACE( b, AddBox( 1.8f, 0.7f, 4.0f ), Translate( x, 0.6f, z ) );
+				PLACE( b, AddBox( 1.6f, 0.55f, 2.0f ), Translate( x, 1.2f, z + row * 0.3f ) );
+				PLACE( glass, AddBox( 1.62f, 0.4f, 1.9f ), Translate( x, 1.22f, z + row * 0.3f ) );
+				for ( int a = -1; a <= 1; a += 2 )
+					for ( int c2 = -1; c2 <= 1; c2 += 2 ) PLACE( tires, AddBox( 0.25f, 0.6f, 0.6f ), Translate( x + a * 0.85f, 0.3f, z + c2 * 1.3f ) );
+			}
+		for ( int k = -4; k <= 4; k++ ) PLACE( lights, AddBox( 2.4f, 0.06f, 0.25f ), Translate( k * 6.5f, H - 0.05f, 0 ) );
+		for ( int k = -4; k <= 4; k++ ) PLACE( lights, AddBox( 2.4f, 0.06f, 0.25f ), Translate( k * 6.5f, H - 0.05f, 8 ) );
+		for ( int k = -4; k <= 4; k++ ) PLACE( lights, AddBox( 2.4f, 0.06f, 0.25f ), Translate( k * 6.5f, H - 0.05f, -8 ) );
+		static const Vec3 paint[4] = { Vec3( 0.75f, 0.08f, 0.08f ), Vec3( 0.9f, 0.9f, 0.92f ), Vec3( 0.08f, 0.12f, 0.35f ), Vec3( 0.12f, 0.12f, 0.13f ) };
+		for ( int k = 0; k < 4; k++ ) AddStatic( body[k], Mat( s_tex.metal, paint[k], 0.95f, 150 ), true );
+		AddStatic( glass, Mat( s_tex.glass, Vec3( 0.15f, 0.2f, 0.25f ), 0.95f, 160 ), false );
+		AddStatic( tires, Mat( s_tex.white, Vec3( 0.04f, 0.04f, 0.04f ), 0.2f, 20 ), false );
+		s_roof = true;
+		AddStatic( lights, Mat( s_tex.white, Vec3( 0.9f, 0.97f, 1.0f ), 0, 4, 1.4f ), false );
+		s_roof = false;
+	}
+	s_maskArena = 0xFFFFFFFFu;
+}
+
+// Plaza de Mérida: colonial houses, palm trees and the snowy Sierra Nevada behind
+static void BuildMerida()
+{
+	s_maskArena = ARENA_BIT( ARENA_MERIDA );
+	s_maskSport = 0xFFFFFFFFu;
+	{
+		MeshData d, grass;
+		d.AddPlane( 60, 44, 30, 22 );
+		AddStatic( d, Mat( s_tex.floorTile, Vec3( 0.85f, 0.62f, 0.48f ), 0.2f, 20 ), false );
+		PLACE( grass, AddPlane( 240, 240, 60, 60 ), Translate( 0, -0.02f, 0 ) );
+		AddStatic( grass, Mat( s_tex.carpet, Vec3( 0.35f, 0.55f, 0.25f ), 0.05f, 8 ), false );
+	}
+	{	// colonial houses all around the plaza
+		MeshData walls[5], roofs, doors, trims;
+		static const Vec3 col[5] = { Vec3( 0.98f, 0.85f, 0.35f ), Vec3( 0.95f, 0.55f, 0.4f ), Vec3( 0.55f, 0.78f, 0.9f ), Vec3( 0.97f, 0.95f, 0.9f ), Vec3( 0.6f, 0.82f, 0.55f ) };
+		int n = 0;
+		auto house = [&]( float x, float z, float w, float yaw ) {
+			MeshData &m = walls[n++ % 5];
+			Mat4 base = Mul( Translate( x, 0, z ), RotY( yaw ) );
+			PLACE( m, AddBox( w, 4.2f, 5.0f, 0.3f ), Mul( base, Translate( 0, 2.1f, 0 ) ) );
+			PLACE( roofs, AddBox( w + 0.6f, 0.35f, 5.8f ), Mul( base, Mul( Translate( 0, 4.45f, 1.2f ), RotX( 0.3f ) ) ) );
+			PLACE( roofs, AddBox( w + 0.6f, 0.35f, 5.8f ), Mul( base, Mul( Translate( 0, 4.45f, -1.2f ), RotX( -0.3f ) ) ) );
+			PLACE( trims, AddBox( w + 0.04f, 0.3f, 5.04f ), Mul( base, Translate( 0, 0.15f, 0 ) ) );
+			for ( float dx = -w / 2 + 1.5f; dx < w / 2 - 0.5f; dx += 2.4f )
+				PLACE( doors, AddBox( 1.0f, 2.2f, 0.1f ), Mul( base, Translate( dx, 1.1f, 2.52f ) ) );
+		};
+		for ( int k = -4; k <= 4; k++ ) { house( k * 6.4f, -24.0f, 6.2f, 0 ); house( k * 6.4f, 24.0f, 6.2f, 3.14159f ); }
+		for ( int k = -3; k <= 3; k++ ) { house( -32.0f, k * 6.4f, 6.2f, 1.5708f ); house( 32.0f, k * 6.4f, 6.2f, -1.5708f ); }
+		for ( int k = 0; k < 5; k++ ) AddStatic( walls[k], Mat( s_tex.wall, col[k], 0.05f, 10 ), true );
+		AddStatic( roofs, Mat( s_tex.wood, Vec3( 0.72f, 0.3f, 0.18f ), 0.25f, 20 ), true );
+		AddStatic( doors, Mat( s_tex.wood, Vec3( 0.4f, 0.22f, 0.12f ), 0.3f, 30 ), false );
+		AddStatic( trims, Mat( s_tex.white, Vec3( 0.3f, 0.3f, 0.32f ), 0.1f, 10 ), false );
+	}
+	{	// palm trees, benches and the fountain
+		MeshData trunks, leaves, benches, fountain, water;
+		for ( int k = -3; k <= 3; k++ )
+			for ( int r = -1; r <= 1; r += 2 )
+			{
+				float x = k * 7.5f, z = r * 18.0f;
+				PLACE( trunks, AddCylinder( 0.2f, 6.0f, 8 ), Translate( x, 0, z ) );
+				for ( int l = 0; l < 6; l++ )
+				{
+					float a = l * 1.047f + k;
+					PLACE( leaves, AddBox( 2.6f, 0.08f, 0.55f ), Mul( Translate( x + cosf( a ) * 1.1f, 5.9f, z + sinf( a ) * 1.1f ), Mul( RotY( -a ), RotZ( -0.35f ) ) ) );
+				}
+				PLACE( benches, AddBox( 2.0f, 0.12f, 0.6f ), Translate( x + 3.5f, 0.48f, z ) );
+				PLACE( benches, AddBox( 2.0f, 0.5f, 0.1f ), Translate( x + 3.5f, 0.8f, z + r * 0.28f ) );
+			}
+		PLACE( fountain, AddCylinder( 2.2f, 0.6f, 28 ), Translate( -22.0f, 0, 0 ) );
+		PLACE( fountain, AddCylinder( 0.3f, 2.0f, 10 ), Translate( -22.0f, 0, 0 ) );
+		PLACE( fountain, AddCylinder( 0.9f, 0.15f, 16 ), Translate( -22.0f, 1.8f, 0 ) );
+		PLACE( water, AddCylinder( 2.0f, 0.04f, 28, false ), Translate( -22.0f, 0.5f, 0 ) );
+		PLACE( fountain, AddCylinder( 2.2f, 0.6f, 28 ), Translate( 22.0f, 0, 0 ) );
+		PLACE( fountain, AddCylinder( 0.3f, 2.0f, 10 ), Translate( 22.0f, 0, 0 ) );
+		PLACE( water, AddCylinder( 2.0f, 0.04f, 28, false ), Translate( 22.0f, 0.5f, 0 ) );
+		AddStatic( trunks, Mat( s_tex.wood, Vec3( 0.55f, 0.42f, 0.3f ), 0.2f, 20 ), true );
+		AddStatic( leaves, Mat( s_tex.fabric, Vec3( 0.22f, 0.55f, 0.18f ), 0.2f, 20 ), true );
+		AddStatic( benches, Mat( s_tex.wood, Vec3( 0.25f, 0.45f, 0.25f ), 0.4f, 30 ), true );
+		AddStatic( fountain, Mat( s_tex.wall, Vec3( 0.92f, 0.9f, 0.86f ), 0.2f, 20 ), true );
+		AddStatic( water, Mat( s_tex.white, Vec3( 0.3f, 0.6f, 0.85f ), 0.95f, 160, 0.2f ), false );
+	}
+	{	// the Sierra Nevada: big green mountains with snowy peaks
+		MeshData hills, rock, snow;
+		srand( 5 );
+		for ( int k = 0; k < 16; k++ )
+		{
+			float a = -2.6f + k * 0.33f;
+			float dist = 95.0f + ( rand() % 200 ) * 0.1f;
+			float r = 22.0f + ( rand() % 120 ) * 0.1f, h = 30.0f + ( rand() % 300 ) * 0.1f;
+			Vec3 c( cosf( a ) * dist, -2.0f, sinf( a ) * dist );
+			PLACE( hills, AddSphere( 1.0f, 10, 16 ), Mul( Translate( c ), Scale( r, h * 0.55f, r ) ) );
+			bool high = k % 3 == 1;
+			if ( high )
+			{
+				PLACE( rock, AddSphere( 1.0f, 8, 12 ), Mul( Translate( c.x, c.y + h * 0.35f, c.z ), Scale( r * 0.55f, h * 0.45f, r * 0.55f ) ) );
+				PLACE( snow, AddSphere( 1.0f, 8, 12 ), Mul( Translate( c.x, c.y + h * 0.62f, c.z ), Scale( r * 0.24f, h * 0.2f, r * 0.24f ) ) );
+			}
+		}
+		AddStatic( hills, Mat( s_tex.fabric, Vec3( 0.25f, 0.42f, 0.22f ), 0.05f, 8 ), false );
+		AddStatic( rock, Mat( s_tex.wall, Vec3( 0.45f, 0.45f, 0.48f ), 0.05f, 8 ), false );
+		AddStatic( snow, Mat( s_tex.white, Vec3( 0.97f, 0.98f, 1.0f ), 0.3f, 30, 0.2f ), false );
 	}
 	s_maskArena = 0xFFFFFFFFu;
 }
@@ -457,7 +683,62 @@ static void BuildServerRoom()
 // ---------------------------------------------------------------- dynamic models (chair + player)
 struct Part { Mesh mesh; Material mat; bool teamTint; int group; int style; };   // style: 1 metal, 2 frame
 static std::vector<Part> s_chairParts;
-static Mesh s_ballMesh, s_ringMesh, s_puckMesh, s_cubeMesh, s_cartMesh, s_cartBoxes;
+// props of the party modes (shown in every arena)
+static void BuildModeProps()
+{
+	s_maskArena = 0xFFFFFFFFu;
+	{	// Quemado: the middle line and the lines nobody may cross
+		s_maskSport = SPORT_BIT( SPORT_DODGEBALL );
+		MeshData l;
+		PLACE( l, AddBox( 0.18f, 0.02f, FIELD_HALF_Z * 2, 1 ), Translate( 0, 0.02f, 0 ) );
+		for ( int s = -1; s <= 1; s += 2 ) PLACE( l, AddBox( 0.12f, 0.02f, FIELD_HALF_Z * 2, 1 ), Translate( s * 0.75f, 0.02f, 0 ) );
+		AddStatic( l, Mat( s_tex.white, Vec3( 1, 0.85f, 0.2f ), 0.2f, 10, 0.4f ), false );
+	}
+	{	// Carrera: infield island with plants, start line, boost pads and cones on the checkpoints
+		s_maskSport = SPORT_BIT( SPORT_RACE );
+		MeshData island, rim, plants, line, pads, cones;
+		PLACE( island, AddCylinder( 1.0f, 0.35f, 48 ), Scale( 7.9f, 1, 2.6f ) );
+		PLACE( rim, AddCylinder( 1.0f, 0.12f, 48, false ), Mul( Translate( 0, 0.33f, 0 ), Scale( 8.2f, 1, 2.9f ) ) );
+		for ( int k = -3; k <= 3; k++ )
+		{
+			PLACE( plants, AddSphere( 0.55f, 8, 12 ), Mul( Translate( k * 2.0f, 0.75f, 0 ), Scale( 1, 1.2f, 1 ) ) );
+			PLACE( plants, AddSphere( 0.35f, 6, 10 ), Translate( k * 2.0f + 0.9f, 0.6f, ( k & 1 ) ? 0.9f : -0.9f ) );
+		}
+		for ( int k = 0; k < 10; k++ ) PLACE( line, AddBox( 0.45f, 0.02f, 0.45f ), Translate( ( k & 1 ) ? 0.22f : -0.22f, 0.025f, -8.0f + k * 0.45f ) );
+		for ( int k = 0; k < 2; k++ ) PLACE( pads, AddBox( 2.0f, 0.03f, 1.6f ), Translate( 0, 0.03f, k ? 5.6f : -5.6f ) );
+		for ( int i = 1; i < CHECKPOINTS; i++ )
+		{
+			Vec3 c = Game::Checkpoint( i );
+			Vec3 out = Norm( Vec3( c.x / 121.0f, 0, c.z / 31.0f ) );
+			PLACE( cones, AddCylinder( 0.18f, 0.5f, 10 ), Translate( c + out * 2.6f ) );
+		}
+		AddStatic( island, Mat( s_tex.wood, Vec3( 0.75f, 0.6f, 0.45f ), 0.3f, 30 ), true );
+		AddStatic( rim, Mat( s_tex.white, Vec3( 0.95f, 0.95f, 0.95f ), 0.3f, 20 ), false );
+		AddStatic( plants, Mat( s_tex.fabric, Vec3( 0.2f, 0.55f, 0.18f ), 0.15f, 20 ), true );
+		AddStatic( line, Mat( s_tex.white, Vec3( 0.95f, 0.95f, 0.95f ), 0.2f, 10 ), false );
+		AddStatic( pads, Mat( s_tex.white, Vec3( 0.2f, 0.9f, 1.0f ), 0.4f, 30, 1.1f ), false );
+		AddStatic( cones, Mat( s_tex.white, Vec3( 1.0f, 0.45f, 0.05f ), 0.4f, 30, 0.2f ), true );
+	}
+	{	// Bandera: a glowing base circle for each team
+		s_maskSport = SPORT_BIT( SPORT_FLAG );
+		for ( int t = 0; t < 2; t++ )
+		{
+			MeshData b;
+			PLACE( b, AddCylinder( 1.8f, 0.03f, 40 ), Translate( Game::BaseOf( t ) ) );
+			AddStatic( b, Mat( s_tex.white, t ? Vec3( 0.1f, 0.3f, 0.9f ) : Vec3( 0.85f, 0.12f, 0.1f ), 0.3f, 20, 0.5f ), false );
+		}
+	}
+	{	// Bolos: lanes towards the bins
+		s_maskSport = SPORT_BIT( SPORT_BOWLING );
+		MeshData l;
+		for ( int s = -1; s <= 1; s += 2 )
+			for ( int z = -1; z <= 1; z += 2 ) PLACE( l, AddBox( 6.0f, 0.02f, 0.1f ), Translate( s * 9.5f, 0.02f, z * 1.7f ) );
+		AddStatic( l, Mat( s_tex.white, Vec3( 1, 1, 1 ), 0.2f, 10, 0.3f ), false );
+	}
+	s_maskSport = 0xFFFFFFFFu;
+}
+
+static Mesh s_ballMesh, s_ringMesh, s_puckMesh, s_cubeMesh, s_cartMesh, s_cartBoxes, s_binMesh, s_binBand, s_poleMesh, s_clothMesh, s_zoneMesh;
 static const Vec3 TEAM_COLOR[2] = { Vec3( 0.85f, 0.12f, 0.1f ), Vec3( 0.1f, 0.3f, 0.9f ) };
 
 static void AddPart( const MeshData &d, const Material &m, bool tint, int group )
@@ -544,6 +825,20 @@ static void BuildChairAndPlayer()
 	PLACE( boxes, AddBox( 0.4f, 0.3f, 0.35f ), Translate( 0.2f, 0.53f, -0.1f ) );
 	s_cartMesh.Upload( cart );
 	s_cartBoxes.Upload( boxes );
+	// party mode pieces
+	MeshData bin, band, pole, cloth, zone;
+	bin.AddCylinder( 0.25f, 0.85f, 16 );
+	PLACE( band, AddCylinder( 0.262f, 0.14f, 16, false ), Translate( 0, 0.62f, 0 ) );
+	PLACE( band, AddCylinder( 0.262f, 0.04f, 16, false ), Translate( 0, 0.82f, 0 ) );
+	pole.AddCylinder( 0.035f, 2.3f, 8 );
+	PLACE( pole, AddSphere( 0.07f, 6, 8 ), Translate( 0, 2.32f, 0 ) );
+	PLACE( cloth, AddBox( 0.04f, 0.55f, 0.85f ), Translate( 0, 1.98f, 0.45f ) );
+	zone.AddCylinder( 1.0f, 0.06f, 72, false );
+	s_binMesh.Upload( bin );
+	s_binBand.Upload( band );
+	s_poleMesh.Upload( pole );
+	s_clothMesh.Upload( cloth );
+	s_zoneMesh.Upload( zone );
 }
 
 // ---------------------------------------------------------------- drawing
@@ -552,7 +847,10 @@ struct ArenaLook { Vec3 sunDir, sunColor, clear, fog; float ambient, fogStart; }
 static const ArenaLook ARENA_LOOK[ARENA_COUNT] = {
 	{ Vec3( 0.35f, 1.0f, 0.25f ), Vec3( 1.35f, 1.28f, 1.15f ), Vec3( 0.62f, 0.66f, 0.72f ), Vec3( 0.62f, 0.66f, 0.72f ), 0.55f, 18.0f },
 	{ Vec3( -0.8f, 0.42f, 0.35f ), Vec3( 1.7f, 1.05f, 0.65f ), Vec3( 0.98f, 0.58f, 0.42f ), Vec3( 0.95f, 0.62f, 0.5f ), 0.5f, 30.0f },
-	{ Vec3( 0.15f, 1.0f, 0.1f ), Vec3( 0.55f, 0.72f, 1.0f ), Vec3( 0.02f, 0.03f, 0.06f ), Vec3( 0.03f, 0.05f, 0.1f ), 0.3f, 14.0f } };
+	{ Vec3( 0.15f, 1.0f, 0.1f ), Vec3( 0.55f, 0.72f, 1.0f ), Vec3( 0.02f, 0.03f, 0.06f ), Vec3( 0.03f, 0.05f, 0.1f ), 0.3f, 14.0f },
+	{ Vec3( 0.3f, 1.0f, -0.35f ), Vec3( 1.45f, 1.2f, 0.95f ), Vec3( 0.55f, 0.42f, 0.32f ), Vec3( 0.55f, 0.43f, 0.33f ), 0.55f, 18.0f },
+	{ Vec3( 0.1f, 1.0f, 0.2f ), Vec3( 1.05f, 1.1f, 1.2f ), Vec3( 0.12f, 0.13f, 0.15f ), Vec3( 0.14f, 0.15f, 0.17f ), 0.42f, 14.0f },
+	{ Vec3( 0.55f, 0.85f, -0.4f ), Vec3( 1.6f, 1.5f, 1.32f ), Vec3( 0.52f, 0.72f, 0.95f ), Vec3( 0.62f, 0.76f, 0.92f ), 0.55f, 40.0f } };
 static Mat4 s_lightVP, s_viewProj;
 static Vec3 s_camPos;
 
@@ -752,7 +1050,55 @@ static bool s_inMatch = false;
 
 static bool Visible( const DrawItem &it, const Game &g )
 {
+	if ( it.roof && s_camPos.y > 4.6f ) return false;   // look through the roof from above
 	return ( it.sportMask >> g.cfg.sport & 1u ) && ( it.arenaMask >> g.cfg.arena & 1u );
+}
+
+static Mat4 PinModel( const Pin &pn )
+{
+	if ( !pn.down || pn.fall <= 0 ) return Translate( pn.pos );
+	float e = pn.fall * pn.fall;
+	Vec3 axis = Norm( Vec3( pn.fallDir.z, 0, -pn.fallDir.x ) );
+	return Mul( Translate( pn.pos + pn.fallDir * ( 0.25f * e ) ), RotAxis( axis, e * 1.5708f ) );
+}
+
+static Mat4 FlagModel( const Game &g, int t, float time )
+{
+	int c = g.flagCarrier[t];
+	Vec3 at = g.flagPos[t];
+	float yaw = sinf( time * 1.3f + t ) * 0.3f;
+	if ( c >= 0 ) { const Player &pl = g.p[c]; at = pl.pos + Vec3( -cosf( pl.heading ) * 0.35f, 0.25f, -sinf( pl.heading ) * 0.35f ); yaw = -pl.heading + 1.5708f; }
+	return Mul( Translate( at ), RotY( yaw ) );
+}
+
+static void DrawModeProps( const Game &g, float time )
+{
+	const Vec3 one( 1, 1, 1 );
+	if ( g.cfg.sport == SPORT_BOWLING )
+		for ( int t = 0; t < 2; t++ )
+			for ( int k = 0; k < PINS; k++ )
+			{
+				Mat4 m = PinModel( g.pins[t][k] );
+				DrawLit( s_binMesh, m, Mat( s_tex.metal, Vec3( 0.72f, 0.74f, 0.78f ), 0.95f, 130 ), one );
+				DrawLit( s_binBand, m, Mat( s_tex.white, TEAM_COLOR[t], 0.5f, 40, 0.15f ), one );
+			}
+	if ( g.cfg.sport == SPORT_FLAG )
+		for ( int t = 0; t < 2; t++ )
+		{
+			Mat4 m = FlagModel( g, t, time );
+			Mat4 wave = Mul( m, RotY( sinf( time * 7 + t ) * 0.18f ) );
+			DrawLit( s_poleMesh, m, Mat( s_tex.metal, Vec3( 0.85f, 0.85f, 0.9f ), 0.9f, 120 ), one );
+			DrawLit( s_clothMesh, wave, Mat( s_tex.fabric, TEAM_COLOR[t] * 1.15f, 0.2f, 20, 0.25f ), one );
+			if ( !g.flagHome[t] && g.flagCarrier[t] < 0 )   // dropped: a pulsing ring shows where
+				DrawLit( s_ringMesh, Mul( Translate( g.flagPos[t].x, 0.03f, g.flagPos[t].z ), Scale( 1.3f, 1, 1.3f ) ), Mat( s_tex.white, TEAM_COLOR[t], 0, 4, 0.8f + 0.4f * sinf( time * 8 ) ), one );
+		}
+	if ( g.cfg.sport == SPORT_ROYALE )
+	{
+		float r = g.zoneR;
+		float pulse = 0.8f + 0.3f * sinf( time * 5 );
+		DrawLit( s_zoneMesh, Mul( Translate( 0, 0.02f, 0 ), Scale( r, 12, r ) ), Mat( s_tex.white, Vec3( 1.0f, 0.25f, 0.1f ), 0, 4, pulse ), one );
+		DrawLit( s_zoneMesh, Mul( Translate( 0, 0.7f, 0 ), Scale( r, 2, r ) ), Mat( s_tex.white, Vec3( 1.0f, 0.5f, 0.2f ), 0, 4, 0.5f * pulse ), one );
+	}
 }
 
 static void RenderScene( const Game &g, float time )
@@ -779,7 +1125,13 @@ static void RenderScene( const Game &g, float time )
 	bool puck = g.cfg.sport == SPORT_HOCKEY;
 	float bs = g.ballR / 0.33f;
 	Mat4 ballM = puck ? Translate( g.ball.pos.x, 0.02f, g.ball.pos.z ) : Mul( BallModel( g.ball ), Scale( bs, bs, bs ) );
-	DrawShadow( puck ? s_puckMesh : s_ballMesh, ballM );
+	bool noBall = g.NoBall();
+	if ( !noBall ) DrawShadow( puck ? s_puckMesh : s_ballMesh, ballM );
+	if ( g.cfg.sport == SPORT_BOWLING )
+		for ( int t = 0; t < 2; t++ )
+			for ( int k = 0; k < PINS; k++ ) DrawShadow( s_binMesh, PinModel( g.pins[t][k] ) );
+	if ( g.cfg.sport == SPORT_FLAG )
+		for ( int t = 0; t < 2; t++ ) DrawShadow( s_clothMesh, FlagModel( g, t, time ) );
 	Mat4 cartM = Mul( Translate( g.cart.pos ), RotY( -atan2f( g.cart.vel.z, g.cart.vel.x ) ) );
 	if ( g.cart.active ) { DrawShadow( s_cartMesh, cartM ); DrawShadow( s_cartBoxes, cartM ); }
 
@@ -807,8 +1159,9 @@ static void RenderScene( const Game &g, float time )
 	for ( const DrawItem &it : s_static )
 		if ( Visible( it, g ) ) DrawLit( it.mesh, Mat4::Identity(), it.mat, one );
 	DrawPlayers( g, false );
+	DrawModeProps( g, time );
 	if ( puck ) DrawLit( s_puckMesh, ballM, Mat( s_tex.white, Vec3( 0.04f, 0.04f, 0.05f ), 0.8f, 90 ), one );
-	else
+	else if ( !noBall )
 	{
 		GLuint bt = g.cfg.sport == SPORT_BASKETBALL ? s_tex.ballBasket : g.cfg.sport == SPORT_VOLLEYBALL ? s_tex.ballVolley
 				  : g.cfg.sport == SPORT_HANDBALL ? s_tex.ballHand : s_tex.ball;
@@ -836,6 +1189,141 @@ static void RenderScene( const Game &g, float time )
 		Mat4 m = Mul( Mul( Translate( q.pos ), RotY( q.spin * q.life ) ), Mul( RotX( q.spin * 0.7f * q.life ), Scale( s, s * 0.35f, s ) ) );
 		DrawLit( s_cubeMesh, m, Mat( s_tex.white, q.color, 0.3f, 20, q.glow ? 1.2f : 0.15f ), one );
 	}
+}
+
+// ---------------------------------------------------------------- 3D previews (shop, main menu)
+static const int PV_SIZE = 640;
+static GLuint s_pvFbo, s_pvTex, s_pvDepth, s_noShadow;
+static Effects s_pvFx;
+static SkinnedInstance s_pvInst[16];
+static int s_pvLastKind = -1, s_pvLastIndex = -1;
+static float s_pvNextBurst = 0;
+
+static void CreatePreviewTarget()
+{
+	glGenTextures( 1, &s_pvTex );
+	glBindTexture( GL_TEXTURE_2D, s_pvTex );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, PV_SIZE, PV_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr );
+	glGenRenderbuffers( 1, &s_pvDepth );
+	glBindRenderbuffer( GL_RENDERBUFFER, s_pvDepth );
+	glRenderbufferStorage( GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, PV_SIZE, PV_SIZE );
+	glGenFramebuffers( 1, &s_pvFbo );
+	glBindFramebuffer( GL_FRAMEBUFFER, s_pvFbo );
+	glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_pvTex, 0 );
+	glFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, s_pvDepth );
+	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	// a "no shadow" map: white decodes as the farthest depth, so everything is lit
+	std::vector<uint8_t> white( 64 * 64 * 4, 255 );
+	glGenTextures( 1, &s_noShadow );
+	glBindTexture( GL_TEXTURE_2D, s_noShadow );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, white.data() );
+}
+
+static void DrawChairStyled( const Mat4 &m, int chairStyle, const Vec3 &seat, bool body )
+{
+	const ChairInfo &style = CHAIRS[chairStyle];
+	for ( const Part &p : s_chairParts )
+	{
+		if ( p.group != 0 && !body ) continue;
+		Material mat = p.mat;
+		if ( p.style == 1 ) { mat.color = HexColor( style.metal ); mat.shine = style.metalness; if ( style.glow ) mat.emissive = 0.6f; }
+		if ( p.style == 2 ) mat.color = HexColor( style.frame );
+		DrawLit( p.mesh, m, mat, p.teamTint ? seat : Vec3( 1, 1, 1 ) );
+	}
+}
+
+static void RenderPreview( PreviewKind kind, int index, float time )
+{
+	Mat4 saveVP = s_viewProj, saveL = s_lightVP;
+	Vec3 saveCam = s_camPos;
+	if ( kind != s_pvLastKind || index != s_pvLastIndex ) { s_pvFx.Clear(); s_pvNextBurst = time + 0.3f; s_pvLastKind = kind; s_pvLastIndex = index; }
+
+	bool far = kind == PV_GOALFX;
+	s_camPos = far ? Vec3( 0, 2.6f, 6.8f ) : Vec3( 0, 1.55f, 3.5f );
+	Vec3 at = far ? Vec3( 0, 1.4f, 0 ) : Vec3( 0, 0.78f, 0 );
+	s_viewProj = Mul( Perspective( 0.62f, 1.0f, 0.1f, 50.0f ), LookAt( s_camPos, at, Vec3( 0, 1, 0 ) ) );
+	s_lightVP = Translate( 0, 0, 5 );   // anything: the white map keeps everything lit
+
+	glBindFramebuffer( GL_FRAMEBUFFER, s_pvFbo );
+	glViewport( 0, 0, PV_SIZE, PV_SIZE );
+	glClearColor( 0, 0, 0, 0 );
+	glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+	glEnable( GL_DEPTH_TEST );
+	glDisable( GL_BLEND );
+	glUseProgram( s_scene.prog );
+	Vec3 sun = Norm( Vec3( 0.5f, 1.0f, 0.9f ) );
+	glUniform4f( s_scene.uSunDir, sun.x, sun.y, sun.z, 0 );
+	glUniform4f( s_scene.uSunColor, 1.4f, 1.32f, 1.2f, 0.8f );
+	glUniform4f( s_scene.uFog, 0, 0, 0, 200 );
+	glUniform4f( s_scene.uCamPos, s_camPos.x, s_camPos.y, s_camPos.z, 0 );
+	glUniform4f( s_scene.uShadowInfo, 2.0f / 64, 0.0f, 0, 0 );
+	glUniform1i( s_scene.uTex, 0 );
+	glUniform1i( s_scene.uShadow, 1 );
+	glActiveTexture( GL_TEXTURE1 );
+	glBindTexture( GL_TEXTURE_2D, s_noShadow );
+
+	const Vec3 one( 1, 1, 1 );
+	// pedestal with a glowing ring
+	DrawLit( s_puckMesh, Mul( Translate( 0, -0.12f, 0 ), Scale( 5.5f, 1.5f, 5.5f ) ), Mat( s_tex.metal, Vec3( 0.12f, 0.13f, 0.17f ), 0.9f, 120 ), one );
+	DrawLit( s_ringMesh, Mul( Translate( 0, 0.005f, 0 ), Scale( 1.45f, 1, 1.45f ) ), Mat( s_tex.white, Vec3( 1.0f, 0.7f, 0.15f ), 0, 4, 1.3f ), one );
+
+	float yaw = time * 0.7f;
+	Player fake;
+	fake.heading = yaw;
+	if ( kind == PV_CHARACTER && index >= 0 && index < CHARACTER_COUNT && s_chars[index].model.ok )
+	{
+		Character &C = s_chars[index];
+		SkinnedInstance &inst = s_pvInst[index];
+		if ( !inst.model ) inst.Init( &C.model );
+		inst.Pose( &C.anim[ANIM_IDLE], time, nullptr, 0, 0, 0 );
+		inst.Skin();
+		Mat4 base = PlayerModel( fake );
+		DrawChairStyled( base, ChairIndex( g_profile.chair ), TEAM_COLOR[0], false );
+		const Model &m = C.model;
+		Vec3 hp = m.key[KB_HIPS] >= 0 ? inst.JointPos( m.key[KB_HIPS] ) : Vec3( 0, -m.minY, 0 );
+		Mat4 cm = Mul( Mul( Mul( base, RotY( 1.5708f ) ), Mul( Translate( 0, 0.66f, -0.06f ), Scale( m.scale, m.scale, m.scale ) ) ), Translate( hp * -1.0f ) );
+		for ( size_t p = 0; p < m.parts.size(); p++ )
+		{
+			Mesh mesh;
+			mesh.vb = inst.PartVbo( p );
+			mesh.ib = m.parts[p].ib;
+			mesh.count = m.parts[p].indexCount;
+			const ModelMaterial &mm = m.mats[m.parts[p].material < (int)m.mats.size() ? m.parts[p].material : 0];
+			GLuint tex = mm.tex >= 0 && mm.tex < (int)m.textures.size() ? m.textures[mm.tex] : s_tex.white;
+			DrawLit( mesh, cm, Mat( tex, Vec3( mm.color[0], mm.color[1], mm.color[2] ), mm.shine, mm.shininess ), one );
+		}
+	}
+	else if ( kind == PV_CHAIR && index >= 0 && index < CHAIR_COUNT )
+		DrawChairStyled( Mul( PlayerModel( fake ), Scale( 1.25f, 1.25f, 1.25f ) ), index, TEAM_COLOR[0], false );
+	else if ( kind == PV_GOALFX && index >= 0 && index < GOALFX_COUNT )
+	{
+		DrawLit( s_ballMesh, Mul( Translate( 0, 0.33f, 0 ), RotY( yaw ) ), Mat( s_tex.ball, one, 0.7f, 80 ), one );
+		if ( time > s_pvNextBurst ) { s_pvFx.GoalBurst( GOALFX[index].id, Vec3( 0, 0.4f, 0 ), TEAM_COLOR[0] * 1.2f ); s_pvNextBurst = time + 2.4f; }
+	}
+	else if ( kind == PV_TRAIL && index >= 0 && index < TRAIL_COUNT )
+	{
+		float a = time * 1.6f;
+		fake.pos = Vec3( cosf( a ) * 1.0f, 0, sinf( a ) * 1.0f );
+		fake.heading = a + 1.5708f;
+		DrawChairStyled( Mul( PlayerModel( fake ), Scale( 0.8f, 0.8f, 0.8f ) ), ChairIndex( g_profile.chair ), TEAM_COLOR[0], false );
+		if ( ( (int)( time * 60 ) & 1 ) == 0 ) s_pvFx.Trail( TRAILS[index].id, fake.pos, time );
+	}
+	s_pvFx.Update( 1.0f / 60.0f );
+	for ( const Particle &q : s_pvFx.parts )
+	{
+		float sz = q.size * Clampf( q.life / ( q.maxLife * 0.3f ), 0, 1 );
+		Mat4 m = Mul( Mul( Translate( q.pos ), RotY( q.spin * q.life ) ), Mul( RotX( q.spin * 0.7f * q.life ), Scale( sz, sz * 0.35f, sz ) ) );
+		DrawLit( s_cubeMesh, m, Mat( s_tex.white, q.color, 0.3f, 20, q.glow ? 1.2f : 0.15f ), one );
+	}
+	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	glViewport( 0, 0, SCREEN_W, SCREEN_H );
+	s_viewProj = saveVP; s_lightVP = saveL; s_camPos = saveCam;
 }
 
 // ---------------------------------------------------------------- controller
@@ -928,8 +1416,9 @@ static void StartDemo()
 	c.demo = true;
 	c.events = false;
 	static int demoN = 0;
-	static const int demoSports[5] = { SPORT_FOOTBALL, SPORT_BASKETBALL, SPORT_HOCKEY, SPORT_VOLLEYBALL, SPORT_HANDBALL };
-	c.sport = demoSports[demoN % 5];
+	static const int demoSports[10] = { SPORT_FOOTBALL, SPORT_DODGEBALL, SPORT_BASKETBALL, SPORT_RACE, SPORT_HOCKEY,
+										SPORT_FLAG, SPORT_VOLLEYBALL, SPORT_BOWLING, SPORT_HANDBALL, SPORT_ROYALE };
+	c.sport = demoSports[demoN % 10];
 	c.arena = demoN % ARENA_COUNT;
 	demoN++;
 	s_game.Start( c );
@@ -954,7 +1443,28 @@ static void HandleEvents( const GameEvents &ev, float time )
 {
 	Game &g = s_game;
 	if ( ev.kicker >= 0 ) s_look[ev.kicker].kickTime = time;
-	if ( ev.goal )
+	if ( ev.eliminated >= 0 )
+	{
+		g_fx.Blast( ev.at, TEAM_COLOR[g.p[ev.eliminated].team] * 1.3f );
+		if ( ev.eliminated == g.human && s_inMatch ) Vibrate( 255, 255, 25 );
+	}
+	if ( ev.goal && ev.modePoint )
+	{
+		bool mine = g.human >= 0 && ev.goalTeam == g.cfg.humanTeam;
+		g_fx.GoalBurst( mine ? g_profile.fx.c_str() : "confeti", ev.at, TEAM_COLOR[ev.goalTeam] * 1.2f );
+		if ( s_inMatch ) Vibrate( 220, 160, mine ? 25 : 12 );
+		if ( ev.roundEnd || g.phase == PH_GOAL )
+			for ( int i = 0; i < PLAYER_COUNT; i++ )
+			{
+				PlayerLook &L = s_look[i];
+				if ( L.character < 0 ) continue;
+				L.overlay = g.p[i].team == ev.goalTeam ? ANIM_CLAP + rand() % 3 : ANIM_UPSET;
+				L.overlayStart = time + ( rand() % 100 ) * 0.002f;
+				const Anim &a = s_chars[L.character].anim[L.overlay];
+				L.overlayLen = a.ok ? ( a.Duration() < 3.2f ? a.Duration() : 3.2f ) : 0;
+			}
+	}
+	else if ( ev.goal )
 	{
 		bool mine = g.human >= 0 && ev.goalTeam == g.cfg.humanTeam;
 		Vec3 at( ev.goalTeam == TEAM_RED ? FIELD_HALF_X + 0.6f : -FIELD_HALF_X - 0.6f, 0.5f, 0 );
@@ -1026,7 +1536,7 @@ static void FinishMatch()
 	MatchReward rw = g_profile.FinishMatch( r );
 	int storyReward = 0;
 	if ( g_menu.storyLevel >= 0 && g.winner == g.cfg.humanTeam ) storyReward = g_profile.CompleteStory( STORY[g_menu.storyLevel] );
-	g_menu.ShowResults( g, rw, storyReward );
+	g_menu.ShowResults( g, rw, storyReward, s_names );
 }
 
 // ---------------------------------------------------------------- main
@@ -1041,9 +1551,14 @@ int main()
 
 	CreatePrograms();
 	CreateShadowTarget();
+	CreatePreviewTarget();
 	s_tex.Create();
 	BuildArena();
+	BuildCafe();
+	BuildParking();
+	BuildMerida();
 	BuildSportProps();
+	BuildModeProps();
 	BuildRooftop();
 	BuildServerRoom();
 	BuildChairAndPlayer();
@@ -1076,7 +1591,7 @@ int main()
 		}
 		else if ( mode == MODE_MATCH )
 		{
-			if ( in.options ) { g_menu.OpenPause(); mode = MODE_PAUSE; Vibrate( 0, 0, 0 ); }
+			if ( in.options ) { g_menu.OpenPause(); g_menu.SetPauseInfo( &s_game ); mode = MODE_PAUSE; Vibrate( 0, 0, 0 ); }
 			else
 			{
 				s_camYaw = WrapAngle( s_camYaw - ( st.invertX ? -in.rx : in.rx ) * 2.2f * camK * dt );
@@ -1122,8 +1637,8 @@ int main()
 			Vec3 want = LerpV( Vec3( 0, 0.9f, 0 ), s_game.ball.pos, 0.3f );
 			want.y = 0.9f;
 			s_camTarget = LerpV( s_camTarget, want, 0.03f );
-			Vec3 off( sinf( s_camYaw ) * 0.82f, 0.5f, cosf( s_camYaw ) * 0.82f );
-			s_camPos = s_camTarget + off * 17.0f;
+			Vec3 off( sinf( s_camYaw ) * 0.9f, 0.42f, cosf( s_camYaw ) * 0.9f );
+			s_camPos = s_camTarget + off * 15.0f;
 		}
 		else
 		{
@@ -1138,6 +1653,15 @@ int main()
 		s_viewProj = Mul( Perspective( 0.95f, (float)SCREEN_W / SCREEN_H, 0.1f, 140.0f ), LookAt( s_camPos, s_camTarget, Vec3( 0, 1, 0 ) ) );
 
 		RenderScene( s_game, time );
+
+		// 3D preview window for the shop and the main menu
+		g_menu.previewTex = 0;
+		if ( mode == MODE_MENU )
+		{
+			int pvIndex = 0;
+			PreviewKind pk = g_menu.Preview( pvIndex );
+			if ( pk != PV_NONE ) { RenderPreview( pk, pvIndex, time ); g_menu.previewTex = s_pvTex; }
+		}
 
 		// 2D on top
 		g_ui.Begin();

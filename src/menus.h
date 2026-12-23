@@ -2,6 +2,7 @@
 #pragma once
 #include <string>
 #include <vector>
+#include <GLES2/gl2.h>
 #include "game.h"
 #include "mathx.h"
 #include "profile.h"
@@ -14,10 +15,13 @@ enum Screen
 
 enum MenuAction { ACT_NONE, ACT_START, ACT_RESUME, ACT_RESTART, ACT_QUIT_MATCH, ACT_SETTINGS_CHANGED };
 
+// what the 3D preview window should show
+enum PreviewKind { PV_NONE, PV_CHARACTER, PV_CHAIR, PV_GOALFX, PV_TRAIL };
+
 struct Tournament
 {
 	bool on = false;
-	int round = 0;              // 0..2
+	int round = 0;
 	int sports[3] = {};
 	int pts[2] = { 0, 0 };
 	int gd[2] = { 0, 0 };
@@ -27,30 +31,30 @@ struct Tournament
 struct Menu
 {
 	Screen screen = SCR_TITLE;
-	MatchConfig next;          // match to start when ACT_START is returned
-	int storyLevel = -1;       // story level being played, or -1
+	MatchConfig next;
+	int storyLevel = -1;
 	Tournament tour;
 	int sportChoice = SPORT_FOOTBALL;   // -1 = random
 	int teamChoice = TEAM_RED;
+	GLuint previewTex = 0;              // filled by main.cpp every frame
 
 	void Init();
 	MenuAction Update( const PadInput &in, float dt, bool inMatch );
 	void Draw( float time, bool inMatch );
 	void OpenPause() { screen = SCR_PAUSE; sel = 0; }
-	void ShowResults( const Game &g, const MatchReward &r, int storyReward );
-	bool InMenus() const { return screen != SCR_PAUSE && screen != SCR_RESULTS && screen != SCR_CONFIRM_QUIT; }
+	void ShowResults( const Game &g, const MatchReward &r, int storyReward, const char *const *names );
 	void BackToHome() { screen = SCR_HOME; sel = 0; }
-
-	// in-match HUD
+	PreviewKind Preview( int &index ) const;
 	void DrawHud( const Game &g, const Mat4 &viewProj, const char *const *playerNames, float time );
+	void SetPauseInfo( const Game *g ) { pauseGame = g; }
 
 private:
 	int sel = 0, scroll = 0, tab = 0;
-	float repeatT = 0, flashT = 0;
+	float repeatT = 0, flashT = 0, anim = 0;
 	char flash[128] = "";
 	Screen returnTo = SCR_HOME;
 	bool setupTour = false;
-	// results
+	const Game *pauseGame = nullptr;
 	struct Results
 	{
 		int score[2] = { 0, 0 }, myTeam = 0, winner = -1, sport = 0;
@@ -59,25 +63,28 @@ private:
 		int storyReward = 0;
 		MatchStats me;
 		bool tourFinished = false, tourWon = false;
+		char mvp[64] = "";
+		int mvpGoals = 0;
+		bool mvpIsMe = false;
 	} res;
 
-	void Go( Screen s ) { returnTo = screen; screen = s; sel = 0; scroll = 0; }
+	void Go( Screen s ) { returnTo = screen; screen = s; sel = 0; scroll = 0; anim = 0; }
 	void Flash( const char *msg );
 	MatchConfig BuildConfig( int sport );
 	void StartQuick( bool tour );
+	void DrawTitle( float time );
 	void DrawHome( float time );
-	void DrawSetup();
+	void DrawSetup( float time );
 	void DrawStory();
 	void DrawRetos();
-	void DrawShop();
+	void DrawShop( float time );
 	void DrawProfile();
-	void DrawSettings();
+	void DrawSettings( bool inMatch );
 	void DrawControls();
 	void DrawPause();
 	void DrawResults();
 	void DrawDaily();
 	void DrawConfirm();
-	void Prompts( const char *text );
 };
 
 extern Menu g_menu;

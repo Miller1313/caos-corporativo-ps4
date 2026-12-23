@@ -54,6 +54,9 @@ struct Player
 	float cd[SK_COUNT] = {};
 	Vec3 home;
 	MatchStats st;
+	int lastHitBy = -1, lives = 2;
+	bool benched = false;      // left in the tiebreak (does not come back)
+	int checkpoint = 0, laps = 0;  // race
 };
 
 struct Ball
@@ -78,7 +81,16 @@ struct GameEvents
 	bool basket = false, triple = false, volleyPoint = false, fault = false, steal = false;
 	int stealer = -1;
 	bool cartHit = false;
+	// party modes: the game writes its own banner, main only celebrates at 'at'
+	bool modePoint = false;
+	Vec3 at;
+	int eliminated = -1, eliminatedBy = -1;
+	bool roundEnd = false;
 };
+
+struct Pin { Vec3 pos, fallDir; bool down = false; float fall = 0; };
+enum { PINS = 6, CHECKPOINTS = 8 };
+static const float ZONE_START = 13.0f;
 
 struct Cart { bool active = false; Vec3 pos, vel; float spawn = 10; };
 
@@ -119,6 +131,15 @@ struct Game
 	Vec3 shotFrom;
 	float prevBallY = 0;
 	Cart cart;
+	// party modes
+	Vec3 flagPos[2];
+	int flagCarrier[2] = { -1, -1 };
+	bool flagHome[2] = { true, true };
+	float flagDropT[2] = { 0, 0 };
+	Pin pins[2][PINS];
+	float zoneR = ZONE_START;
+	bool dodgeLive = false;
+	int dodgeThrower = -1;
 	char banner[96] = "";
 	float bannerT = 0;
 	int bannerTeam = -1;
@@ -134,6 +155,13 @@ struct Game
 	bool Volley() const { return cfg.sport == SPORT_VOLLEYBALL; }
 	bool GoalSport() const { return cfg.sport == SPORT_FOOTBALL || cfg.sport == SPORT_HOCKEY || cfg.sport == SPORT_HANDBALL; }
 	int Target() const;
+	bool Dodge() const { return cfg.sport == SPORT_DODGEBALL; }
+	bool NoBall() const { return cfg.sport == SPORT_RACE || cfg.sport == SPORT_FLAG || cfg.sport == SPORT_ROYALE; }
+	bool RoundSport() const { return cfg.sport == SPORT_DODGEBALL || cfg.sport == SPORT_ROYALE; }
+	static Vec3 Checkpoint( int i );
+	static Vec3 BaseOf( int team ) { return Vec3( team == TEAM_RED ? -( FIELD_HALF_X - 1.6f ) : FIELD_HALF_X - 1.6f, 0, 0 ); }
+	static Vec3 PinSpot( int team, int k );
+	int Alive( int team ) const;
 
 private:
 	int m_pendingKickoff = -1;
@@ -164,4 +192,15 @@ private:
 	void CartPhysics( float dt, GameEvents &ev );
 	void PlaceVolley( int serving );
 	Vec3 PredictLanding() const;
+	// party modes (game_modes.cpp)
+	void ModeKickoff( int receivingTeam );
+	void ModeHuman( bool release, float charge, bool pass, bool lob, Vec3 wish, GameEvents &ev );
+	void ModeBot( int idx, float dt, GameEvents &ev );
+	void ModePhysics( float dt, GameEvents &ev );
+	void PinPhysics( float dt, GameEvents &ev );
+	void Dash( int idx );
+	bool DodgeThrow( int idx, float charge, Vec3 dir, GameEvents &ev );
+	void Eliminate( int idx, int by, GameEvents &ev );
+	void AddPoints( int team, int pts, int scorer, GameEvents &ev );
+	void RoundWin( int team, GameEvents &ev );
 };

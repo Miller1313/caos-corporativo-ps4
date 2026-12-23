@@ -1,0 +1,645 @@
+// Party modes: Quemado (dodgeball), Carrera (race), Bandera (capture the flag), Bolos (bowling) and Silla Royale.
+#include "game.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+static float Fm( float a, float b ) { return a + ( b - a ) * ( rand() / (float)RAND_MAX ); }
+static const float DODGE_G = 9.0f;
+static const char *TEAM_UP[2] = { "ROJO", "AZUL" };
+
+Vec3 Game::Checkpoint( int i )
+{
+	// counter-clockwise oval around the infield island, checkpoint 0 is the start line
+	float a = -1.5708f + i * ( 6.2832f / CHECKPOINTS );
+	return Vec3( cosf( a ) * 11.3f, 0, sinf( a ) * 5.6f );
+}
+
+Vec3 Game::PinSpot( int team, int k )
+{
+	// triangle 1-2-3 near the end each team defends (red defends -x)
+	static const float row[PINS] = { 0, 1, 1, 2, 2, 2 }, col[PINS] = { 0, -0.5f, 0.5f, -1, 0, 1 };
+	float side = team == TEAM_RED ? -1.0f : 1.0f;
+	return Vec3( side * ( 10.4f + row[k] * 0.85f ), 0, col[k] * 0.95f );
+}
+
+int Game::Alive( int team ) const
+{
+	int n = 0;
+	for ( int i = team * PLAYERS_PER_TEAM; i < ( team + 1 ) * PLAYERS_PER_TEAM; i++ ) if ( p[i].active ) n++;
+	return n;
+}
+
+void Game::ModeKickoff( int receivingTeam )
+{
+	int s = cfg.sport;
+	dodgeLive = false;
+	dodgeThrower = -1;
+	if ( NoBall() ) ball.pos = Vec3( 0, -30, 0 ), ball.vel = Vec3();
+	if ( s == SPORT_FLAG )
+		for ( int t = 0; t < 2; t++ ) { flagPos[t] = BaseOf( t ); flagCarrier[t] = -1; flagHome[t] = true; flagDropT[t] = 0; }
+	if ( s == SPORT_BOWLING )
+		for ( int t = 0; t < 2; t++ )
+		{
+			bool all = true;
+			for ( int k = 0; k < PINS; k++ ) if ( !pins[t][k].down ) all = false;
+			bool fresh = time < 0.01f;
+			if ( all || fresh )
+				for ( int k = 0; k < PINS; k++ ) { pins[t][k] = Pin(); pins[t][k].pos = PinSpot( t, k ); }
+		}
+	if ( s == SPORT_RACE )
+	{
+		// starting grid behind the line, red on the inside
+		for ( int i = 0; i < PLAYER_COUNT; i++ )
+		{
+			Player &pl = p[i];
+			if ( !pl.active ) continue;
+			int k = i % PLAYERS_PER_TEAM;
+			pl.pos = Vec3( -1.2f - k * 1.6f, 0, -5.6f + ( pl.team == TEAM_RED ? 0.8f : -0.8f ) );
+			pl.heading = 0;
+			pl.checkpoint = 1;
+		}
+	}
+	if ( s == SPORT_ROYALE )
+	{
+		zoneR = ZONE_START;
+		for ( int i = 0; i < PLAYER_COUNT; i++ )
+		{
+			Player &pl = p[i];
+			if ( !pl.active ) continue;
+			float a = i * ( 6.2832f / PLAYER_COUNT ) + 0.4f;
+			pl.pos = Vec3( cosf( a ) * 7.5f, 0, sinf( a ) * 5.5f );
+			pl.heading = a + 3.14159f;
+			pl.lives = 2;
+		}
+	}
+	if ( s == SPORT_DODGEBALL )
+	{
+		int h = receivingTeam * PLAYERS_PER_TEAM;
+		holder = -1;
+		for ( int k = PLAYERS_PER_TEAM - 1; k >= 0; k-- ) if ( p[h + k].active ) { holder = h + k; if ( h + k != human ) break; }
+		holdT = 0;
+	}
+}
+
+void Game::AddPoints( int team, int pts, int scorer, GameEvents &ev )
+{
+	score[team] += pts;
+	ev.goal = true;
+	ev.modePoint = true;
+	ev.goalTeam = team;
+	ev.scorer = scorer;
+	ev.points = pts;
+	if ( scorer >= 0 && p[scorer].team == team ) p[scorer].st.goals += pts;
+	bool reached = cfg.rules == RULES_POINTS && score[team] >= Target();
+	if ( ( stage == 2 || reached || ( cfg.demo && score[team] >= 9 ) ) && phase == PH_PLAYING )
+	{
+		phase = PH_GOAL;
+		phaseTimer = 2.0f;
+		m_pendingKickoff = 1 - team;
+	}
+}
+
+void Game::RoundWin( int team, GameEvents &ev )
+{
+	char b[96];
+	snprintf( b, sizeof( b ), "¡RONDA PARA EL EQUIPO %s!", TEAM_UP[team] );
+	SetBanner( b, 2.6f, team );
+	if ( cfg.sport == SPORT_ROYALE ) score[team]++;
+	ev.goal = true;
+	ev.modePoint = true;
+	ev.roundEnd = true;
+	ev.goalTeam = team;
+	ev.at = Vec3( 0, 1, 0 );
+	phase = PH_GOAL;
+	phaseTimer = 2.8f;
+	m_pendingKickoff = 1 - team;
+	holder = -1;
+}
+
+void Game::Eliminate( int idx, int by, GameEvents &ev )
+{
+	Player &q = p[idx];
+	if ( !q.active ) return;
+	ev.eliminated = idx;
+	ev.eliminatedBy = by;
+	ev.at = q.pos + Vec3( 0, 1, 0 );
+	q.active = false;
+	q.fallen = false;
+	q.pos = Vec3( 0, -50, 0 );
+	q.vel = Vec3();
+	if ( holder == idx ) holder = -1;
+	if ( by >= 0 && p[by].team != q.team ) p[by].st.knocks++;
+	// the real player takes over a teammate that is still in
+	if ( idx == human )
+	{
+		int base = cfg.humanTeam * PLAYERS_PER_TEAM;
+		for ( int i = base; i < base + PLAYERS_PER_TEAM; i++ )
+			if ( p[i].active ) { p[human].human = false; human = i; p[i].human = true; break; }
+	}
+}
+
+void Game::Dash( int idx )
+{
+	Player &pl = p[idx];
+	if ( pl.fallen || pl.kickCooldown > 0 ) return;
+	Vec3 f( cosf( pl.heading ), 0, sinf( pl.heading ) );
+	pl.vel += f * 7.5f;
+	pl.kickCooldown = 0.9f;
+}
+
+bool Game::DodgeThrow( int idx, float charge, Vec3 dir, GameEvents &ev )
+{
+	if ( holder != idx ) return false;
+	Player &pl = p[idx];
+	if ( Len2D( dir ) < 0.2f ) dir = Vec3( cosf( pl.heading ), 0, sinf( pl.heading ) );
+	dir = Norm( dir );
+	// aim at the rival that best matches the stick direction
+	int best = -1;
+	float bs = -1e9f;
+	for ( int i = 0; i < PLAYER_COUNT; i++ )
+	{
+		if ( !p[i].active || p[i].team == pl.team ) continue;
+		Vec3 to = p[i].pos - pl.pos;
+		to.y = 0;
+		float sc = Dot( Norm( to ), dir ) * 3.0f - Len2D( to ) * 0.04f;
+		if ( sc > bs ) { bs = sc; best = i; }
+	}
+	bool special = charge >= 0.98f;
+	static const float AIM[DIFF_COUNT] = { 1.4f, 0.9f, 0.55f };
+	float err = pl.human ? 0.25f * ( 1.0f - charge ) : AIM[cfg.difficulty];
+	if ( special ) err = 0;
+	float speed = special ? 30.0f : 17.0f + charge * 9.0f;
+	Vec3 aim = best >= 0 ? p[best].pos + p[best].vel * ( Len2D( p[best].pos - pl.pos ) / speed ) : pl.pos + dir * 10.0f;
+	aim += Vec3( Fm( -err, err ), 0, Fm( -err, err ) );
+	aim.y = 0.85f;
+	Vec3 d = aim - ball.pos;
+	float l = Len2D( d );
+	float ft = l / speed;
+	ball.vel = Vec3( d.x / ft, ( aim.y - ball.pos.y ) / ft + 0.5f * DODGE_G * ft, d.z / ft );
+	holder = -1;
+	dodgeLive = true;
+	dodgeThrower = idx;
+	shooter = idx;
+	stealCd = 0.3f;
+	pl.kickCooldown = 0.45f;
+	if ( special ) { pl.st.specials++; specialFrom = idx; specialAt = time; ev.special = true; }
+	ev.kicked = true;
+	ev.kicker = idx;
+	return true;
+}
+
+void Game::ModeHuman( bool release, float charge, bool pass, bool lob, Vec3 wish, GameEvents &ev )
+{
+	if ( Dodge() )
+	{
+		if ( release && holder == human ) DodgeThrow( human, charge, wish, ev );
+		if ( pass && holder == human ) PassHeld( human, wish, false, ev );
+		if ( lob && holder == human ) PassHeld( human, wish, true, ev );
+		return;
+	}
+	if ( release || pass ) Dash( human );
+}
+
+// ---------------------------------------------------------------- bots
+void Game::ModeBot( int idx, float dt, GameEvents &ev )
+{
+	Player &pl = p[idx];
+	int t = pl.team, role = idx % PLAYERS_PER_TEAM;
+	Vec3 wish;
+	auto toward = [&]( Vec3 at, float slow ) {
+		Vec3 d = at - pl.pos;
+		d.y = 0;
+		float l = Len2D( d );
+		return l > 0.15f ? Norm( d ) * Clampf( l / slow, 0.25f, 1.0f ) : Vec3();
+	};
+	auto nearestRival = [&]( float &dist ) {
+		int best = -1;
+		dist = 1e9f;
+		for ( int i = 0; i < PLAYER_COUNT; i++ )
+			if ( p[i].active && p[i].team != t && !p[i].fallen )
+			{
+				float d = Len2D( p[i].pos - pl.pos );
+				if ( d < dist ) { dist = d; best = i; }
+			}
+		return best;
+	};
+	float side = t == TEAM_RED ? -1.0f : 1.0f;   // own half for dodgeball
+
+	if ( Dodge() )
+	{
+		if ( holder == idx )
+		{
+			Vec3 spot( side * 3.5f, 0, pl.pos.z );
+			wish = toward( spot, 2.0f );
+			static const float WAIT[DIFF_COUNT] = { 1.6f, 1.1f, 0.7f };
+			if ( phase == PH_PLAYING && holdT > WAIT[cfg.difficulty] + Fm( 0, 0.6f ) )
+			{
+				float c = Fm( 0, 1 ) < 0.12f ? 1.0f : Fm( 0.3f, 0.8f );
+				DodgeThrow( idx, c, Vec3(), ev );
+			}
+		}
+		else if ( holder < 0 && !dodgeLive && ball.pos.x * side > -0.6f )
+		{
+			// loose ball on our side: the closest one goes for it
+			int closest = -1;
+			float bd = 1e9f;
+			for ( int i = t * PLAYERS_PER_TEAM; i < ( t + 1 ) * PLAYERS_PER_TEAM; i++ )
+				if ( p[i].active && !p[i].fallen && i != human ) { float d = Len2D( p[i].pos - ball.pos ); if ( d < bd ) { bd = d; closest = i; } }
+			wish = closest == idx ? toward( ball.pos, 0.5f ) : toward( Vec3( side * ( 5 + role * 2.5f ), 0, ( role - 1 ) * 4.5f ), 2.0f );
+		}
+		else
+		{
+			Vec3 spot( side * ( 5.5f + role * 2.0f ), 0, ( role - 1 ) * 4.5f + sinf( time * 0.9f + idx ) * 2.0f );
+			wish = toward( spot, 2.0f );
+			// dodge a ball that flies at us
+			if ( dodgeLive && dodgeThrower >= 0 && p[dodgeThrower].team != t )
+			{
+				Vec3 rel = pl.pos - ball.pos;
+				rel.y = 0;
+				Vec3 bv( ball.vel.x, 0, ball.vel.z );
+				float closing = Dot( Norm( bv ), Norm( rel ) );
+				static const float DODGE[DIFF_COUNT] = { 0.25f, 0.5f, 0.75f };
+				if ( closing > 0.85f && Len2D( rel ) < 9 && ( (int)( time * 7 + idx ) % 100 ) < DODGE[cfg.difficulty] * 100 )
+				{
+					Vec3 sideStep( -bv.z, 0, bv.x );
+					if ( Dot( sideStep, rel ) < 0 ) sideStep = sideStep * -1.0f;
+					wish = Norm( sideStep );
+					if ( pl.boostCd <= 0 && Fm( 0, 1 ) < 0.05f ) Boost( pl );
+				}
+			}
+		}
+		MovePlayer( pl, wish, false, dt );
+		return;
+	}
+
+	if ( cfg.sport == SPORT_RACE )
+	{
+		Vec3 cp = Checkpoint( pl.checkpoint ), nx = Checkpoint( ( pl.checkpoint + 1 ) % CHECKPOINTS );
+		Vec3 aim = LerpV( cp, nx, Clampf( 1.0f - Len2D( cp - pl.pos ) / 4.0f, 0, 0.6f ) );
+		aim.z += ( role - 1 ) * 0.5f;
+		wish = toward( aim, 0.5f );
+		if ( phase == PH_PLAYING )
+		{
+			if ( pl.cd[SK_TURBO] <= 0 && Fm( 0, 1 ) < 0.01f ) UseSkill( idx, SK_TURBO, ev );
+			float d;
+			int r = nearestRival( d );
+			if ( r >= 0 && d < 1.8f && Fm( 0, 1 ) < 0.04f ) Dash( idx );
+		}
+		MovePlayer( pl, wish, false, dt );
+		return;
+	}
+
+	if ( cfg.sport == SPORT_FLAG )
+	{
+		int rival = 1 - t;
+		bool carrying = flagCarrier[rival] == idx;
+		int myFlagCarrier = flagCarrier[t];
+		if ( carrying ) wish = toward( BaseOf( t ), 0.5f );
+		else if ( myFlagCarrier >= 0 && ( role != 0 || Len2D( p[myFlagCarrier].pos - pl.pos ) < 6 ) )
+		{
+			Player &c = p[myFlagCarrier];
+			wish = toward( c.pos + c.vel * 0.3f, 0.3f );
+			if ( Len2D( c.pos - pl.pos ) < 2.4f && Dot( Norm( c.pos - pl.pos ), Vec3( cosf( pl.heading ), 0, sinf( pl.heading ) ) ) > 0.6f ) Dash( idx );
+		}
+		else if ( !flagHome[t] && flagCarrier[t] < 0 && ( role != 0 || Len2D( flagPos[t] - pl.pos ) < 8 ) )
+			wish = toward( flagPos[t], 0.3f );   // bring our flag back
+		else if ( role == 0 || ( role == 2 && flagCarrier[rival] < 0 ) )
+			wish = toward( flagPos[rival], 0.3f );
+		else if ( role == 2 )
+		{
+			// escort our carrier: block the rival closest to them
+			Player &c = p[flagCarrier[rival]];
+			int threat = -1;
+			float td = 1e9f;
+			for ( int i = 0; i < PLAYER_COUNT; i++ )
+				if ( p[i].active && p[i].team != t ) { float d = Len2D( p[i].pos - c.pos ); if ( d < td ) { td = d; threat = i; } }
+			wish = threat >= 0 ? toward( LerpV( c.pos, p[threat].pos, 0.6f ), 0.5f ) : toward( c.pos, 1.0f );
+			if ( threat >= 0 && Len2D( p[threat].pos - pl.pos ) < 2.0f ) Dash( idx );
+		}
+		else
+		{
+			// defender guards the flag
+			Vec3 guard = LerpV( BaseOf( t ), Vec3(), 0.25f );
+			float d;
+			int r = nearestRival( d );
+			if ( r >= 0 && Len2D( p[r].pos - BaseOf( t ) ) < 7 ) { guard = p[r].pos; if ( d < 2.2f ) Dash( idx ); }
+			wish = toward( guard, 1.0f );
+		}
+		MovePlayer( pl, wish, false, dt );
+		return;
+	}
+
+	// Silla Royale: hunt the closest rival and stay in the zone
+	float d;
+	int r = nearestRival( d );
+	if ( r >= 0 ) wish = toward( p[r].pos + p[r].vel * 0.25f, 0.2f );
+	float fromC = Len2D( pl.pos );
+	if ( fromC > zoneR - 1.5f ) wish = Norm( wish * 0.3f + toward( Vec3(), 1.0f ) * 1.5f );
+	if ( phase == PH_PLAYING && r >= 0 )
+	{
+		Vec3 f( cosf( pl.heading ), 0, sinf( pl.heading ) );
+		if ( d < 2.6f && Dot( Norm( p[r].pos - pl.pos ), f ) > 0.7f ) Dash( idx );
+		if ( d < 5 && pl.boostCd <= 0 && Fm( 0, 1 ) < 0.02f ) Boost( pl );
+	}
+	MovePlayer( pl, wish, false, dt );
+}
+
+// ---------------------------------------------------------------- physics
+void Game::PinPhysics( float dt, GameEvents &ev )
+{
+	for ( int t = 0; t < 2; t++ )
+	{
+		int fell = 0;
+		bool allDownBefore = true;
+		for ( int k = 0; k < PINS; k++ ) if ( !pins[t][k].down ) allDownBefore = false;
+		if ( allDownBefore ) continue;
+		for ( int k = 0; k < PINS; k++ )
+		{
+			Pin &pn = pins[t][k];
+			if ( pn.down ) { pn.fall = Clampf( pn.fall + dt * 3.5f, 0, 1 ); continue; }
+			// players bump into standing pins (they are heavy bins)
+			for ( int i = 0; i < PLAYER_COUNT; i++ )
+			{
+				Player &pl = p[i];
+				if ( !pl.active ) continue;
+				Vec3 dd = pl.pos - pn.pos;
+				dd.y = 0;
+				float l = Len2D( dd ), m = CHAIR_R + 0.28f;
+				if ( l < m && l > 1e-4f ) { Vec3 n = dd * ( 1.0f / l ); pl.pos += n * ( m - l ); float v = Dot( pl.vel, n ); if ( v < 0 ) pl.vel -= n * v; }
+			}
+			Vec3 dd = ball.pos - pn.pos;
+			dd.y = 0;
+			float l = Len2D( dd );
+			if ( l < ballR + 0.3f && ball.pos.y < 1.0f )
+			{
+				float sp = Len2D( ball.vel );
+				if ( sp > 2.2f )
+				{
+					pn.down = true;
+					pn.fallDir = Norm( Vec3( ball.vel.x, 0, ball.vel.z ) );
+					ball.vel *= 0.86f;
+					fell++;
+				}
+				else if ( l > 1e-4f )
+				{
+					Vec3 n = dd * ( 1.0f / l );
+					ball.pos += n * ( ballR + 0.3f - l );
+					float v = Dot( ball.vel, n );
+					if ( v < 0 ) ball.vel -= n * ( v * 1.6f );
+				}
+			}
+		}
+		// falling bins knock their neighbours
+		for ( int k = 0; k < PINS; k++ )
+		{
+			Pin &a = pins[t][k];
+			if ( !a.down || a.fall > 0.6f ) continue;
+			for ( int j = 0; j < PINS; j++ )
+			{
+				Pin &b = pins[t][j];
+				if ( b.down ) continue;
+				Vec3 tip = a.pos + a.fallDir * 0.7f;
+				if ( Len2D( tip - b.pos ) < 0.45f ) { b.down = true; b.fallDir = Norm( a.fallDir + ( b.pos - a.pos ) * 0.5f ); fell++; }
+			}
+		}
+		if ( fell > 0 && phase == PH_PLAYING )
+		{
+			int scorerTeam = 1 - t;
+			int who = ball.lastTouch >= 0 && p[ball.lastTouch].team == scorerTeam ? ball.lastTouch : -1;
+			bool all = true;
+			for ( int k = 0; k < PINS; k++ ) if ( !pins[t][k].down ) all = false;
+			int pts = fell + ( all && fell == PINS ? 4 : 0 );   // strike bonus
+			ev.at = PinSpot( t, 0 ) + Vec3( 0, 0.8f, 0 );
+			char b[96];
+			if ( all && fell == PINS ) snprintf( b, sizeof( b ), "¡CHUZA! +%d", pts );
+			else if ( all ) snprintf( b, sizeof( b ), "¡TODAS ABAJO! +%d", pts );
+			else if ( fell == 1 ) snprintf( b, sizeof( b ), "¡PAPELERA! +1" );
+			else snprintf( b, sizeof( b ), "¡%d PAPELERAS! +%d", fell, pts );
+			SetBanner( b, 1.8f, scorerTeam );
+			AddPoints( scorerTeam, pts, who, ev );
+			if ( all && phase == PH_PLAYING ) { phase = PH_GOAL; phaseTimer = 2.2f; m_pendingKickoff = t; }
+		}
+	}
+}
+
+void Game::ModePhysics( float dt, GameEvents &ev )
+{
+	int s = cfg.sport;
+	if ( s == SPORT_DODGEBALL )
+	{
+		stealCd -= dt;
+		if ( holder >= 0 && ( !p[holder].active || p[holder].fallen ) ) { holder = -1; ball.vel = Vec3( Fm( -2, 2 ), 3, Fm( -2, 2 ) ); }
+		if ( holder >= 0 )
+		{
+			Player &h = p[holder];
+			holdT += dt;
+			Vec3 f( cosf( h.heading ), 0, sinf( h.heading ) ), r( -f.z, 0, f.x );
+			ball.pos = h.pos + f * 0.45f + r * 0.45f + Vec3( 0, 1.35f + sinf( time * 6 ) * 0.04f, 0 );
+			ball.vel = h.vel;
+			ball.lastTouch = holder;
+			return;
+		}
+		Ball &b = ball;
+		b.vel.y -= ( event == EV_MONDAY ? DODGE_G * 0.4f : DODGE_G ) * dt;
+		if ( event == EV_WIND ) b.vel += wind * dt;
+		b.pos += b.vel * dt;
+		if ( b.pos.y < ballR )
+		{
+			if ( b.vel.y < -2 ) ev.bounced = true;
+			b.pos.y = ballR;
+			b.vel.y = b.vel.y < -1 ? -b.vel.y * 0.5f : 0;
+			b.vel.x *= Clampf( 1 - 1.4f * dt, 0, 1 );
+			b.vel.z *= Clampf( 1 - 1.4f * dt, 0, 1 );
+			dodgeLive = false;
+		}
+		float lx = FIELD_HALF_X + 1.2f, lz = FIELD_HALF_Z + 0.8f;
+		if ( fabsf( b.pos.x ) > lx ) { b.pos.x = b.pos.x > 0 ? lx : -lx; b.vel.x *= -0.5f; dodgeLive = false; }
+		if ( fabsf( b.pos.z ) > lz ) { b.pos.z = b.pos.z > 0 ? lz : -lz; b.vel.z *= -0.5f; dodgeLive = false; }
+		// a live ball that touches a rival burns them; a teammate just blocks it
+		if ( dodgeLive && phase == PH_PLAYING )
+			for ( int i = 0; i < PLAYER_COUNT; i++ )
+			{
+				Player &q = p[i];
+				if ( !q.active || i == dodgeThrower ) continue;
+				Vec3 d = b.pos - q.pos;
+				float h = b.pos.y;
+				d.y = 0;
+				if ( Len2D( d ) < CHAIR_R + ballR + 0.05f && h < 1.9f )
+				{
+					dodgeLive = false;
+					b.vel = Vec3( -b.vel.x * 0.25f, 2.5f, -b.vel.z * 0.25f );
+					if ( dodgeThrower >= 0 && q.team != p[dodgeThrower].team )
+					{
+						int thrower = dodgeThrower, team = p[thrower].team;
+						Eliminate( i, thrower, ev );
+						SetBanner( "¡QUEMADO!", 1.4f, team );
+						AddPoints( team, 1, thrower, ev );
+						ev.at = ev.at.y > 0 ? ev.at : b.pos;
+						if ( Alive( q.team ) == 0 && phase == PH_PLAYING ) RoundWin( team, ev );
+					}
+					break;
+				}
+			}
+		// loose ball: grab it (not the thrower right away)
+		if ( !dodgeLive && phase != PH_GOAL )
+			for ( int i = 0; i < PLAYER_COUNT; i++ )
+			{
+				Player &pl = p[i];
+				if ( !pl.active || pl.fallen || ( i == dodgeThrower && stealCd > 0 ) ) continue;
+				if ( i == passFrom && time - passAt < 0.4f ) continue;
+				Vec3 d = b.pos - pl.pos;
+				d.y = 0;
+				if ( Len2D( d ) < 1.15f && b.pos.y < 1.9f ) { Touch( i ); holder = i; holdT = 0; dodgeThrower = -1; break; }
+			}
+		return;
+	}
+
+	if ( s == SPORT_RACE )
+	{
+		// the infield island pushes chairs out, boost pads on the straights
+		for ( int i = 0; i < PLAYER_COUNT; i++ )
+		{
+			Player &pl = p[i];
+			if ( !pl.active ) continue;
+			float ex = pl.pos.x / 8.2f, ez = pl.pos.z / 2.9f;
+			float e = sqrtf( ex * ex + ez * ez );
+			if ( e < 1.0f && e > 1e-3f )
+			{
+				Vec3 n = Norm( Vec3( ex / 8.2f, 0, ez / 2.9f ) );
+				pl.pos = Vec3( pl.pos.x / e, 0, pl.pos.z / e );
+				float v = Dot( pl.vel, n );
+				if ( v < 0 ) pl.vel -= n * ( v * 1.3f );
+			}
+			for ( int k = 0; k < 2; k++ )
+			{
+				Vec3 pad( 0, 0, k ? 5.6f : -5.6f );
+				if ( Len2D( pl.pos - pad ) < 1.2f && pl.boostT < 1.0f ) pl.boostT = 1.6f;
+			}
+			if ( phase != PH_PLAYING ) continue;
+			Vec3 cp = Checkpoint( pl.checkpoint );
+			if ( Len2D( pl.pos - cp ) < 3.4f )
+			{
+				if ( pl.checkpoint == 0 )
+				{
+					pl.laps++;
+					char b[96];
+					snprintf( b, sizeof( b ), i == human ? "¡VUELTA TUYA! +1" : "¡VUELTA DEL EQUIPO %s!", TEAM_UP[pl.team] );
+					SetBanner( b, 1.3f, pl.team );
+					ev.at = pl.pos + Vec3( 0, 1, 0 );
+					AddPoints( pl.team, 1, i, ev );
+				}
+				pl.checkpoint = ( pl.checkpoint + 1 ) % CHECKPOINTS;
+			}
+		}
+		return;
+	}
+
+	if ( s == SPORT_FLAG )
+	{
+		for ( int t = 0; t < 2; t++ )
+		{
+			int &c = flagCarrier[t];
+			if ( c >= 0 && ( !p[c].active || p[c].fallen ) )
+			{
+				flagPos[t] = Vec3( p[c].pos.x, 0, p[c].pos.z );
+				c = -1;
+				flagHome[t] = false;
+				flagDropT[t] = 12;
+				SetBanner( "¡SOLTÓ LA BANDERA!", 1.3f, t );
+			}
+			if ( c >= 0 ) { flagPos[t] = p[c].pos; continue; }
+			if ( !flagHome[t] )
+			{
+				flagDropT[t] -= dt;
+				if ( flagDropT[t] <= 0 ) { flagHome[t] = true; flagPos[t] = BaseOf( t ); }
+			}
+			if ( phase != PH_PLAYING ) continue;
+			for ( int i = 0; i < PLAYER_COUNT; i++ )
+			{
+				Player &pl = p[i];
+				if ( !pl.active || pl.fallen || Len2D( pl.pos - flagPos[t] ) > 1.1f ) continue;
+				if ( pl.team != t )
+				{
+					bool carryingOther = flagCarrier[1 - t] == i;
+					if ( carryingOther ) continue;
+					c = i;
+					flagHome[t] = false;
+					char b[96];
+					snprintf( b, sizeof( b ), i == human ? "¡TIENES LA BANDERA!" : "¡BANDERA %s ROBADA!", TEAM_UP[t] );
+					SetBanner( b, 1.5f, pl.team );
+					break;
+				}
+				else if ( !flagHome[t] )
+				{
+					flagHome[t] = true;
+					flagPos[t] = BaseOf( t );
+					SetBanner( "¡BANDERA RECUPERADA!", 1.3f, t );
+					break;
+				}
+			}
+		}
+		// carriers are slower; capture at home while your own flag is safe
+		for ( int t = 0; t < 2; t++ )
+		{
+			int c = flagCarrier[t];
+			if ( c < 0 ) continue;
+			p[c].vel *= Clampf( 1.0f - 0.9f * dt, 0, 1 );
+			int team = p[c].team;
+			if ( phase == PH_PLAYING && flagHome[team] && Len2D( p[c].pos - BaseOf( team ) ) < 1.8f )
+			{
+				char b[96];
+				snprintf( b, sizeof( b ), "¡CAPTURA DEL EQUIPO %s!", TEAM_UP[team] );
+				SetBanner( b, 2.4f, team );
+				ev.at = BaseOf( team ) + Vec3( 0, 1, 0 );
+				score[team]++;
+				p[c].st.goals++;
+				ev.goal = true;
+				ev.modePoint = true;
+				ev.goalTeam = team;
+				ev.scorer = c;
+				phase = PH_GOAL;
+				phaseTimer = 2.6f;
+				m_pendingKickoff = 1 - team;
+			}
+		}
+		return;
+	}
+
+	// Silla Royale: the zone closes, falling or staying outside takes you out
+	if ( phase == PH_PLAYING )
+	{
+		float speed = cfg.rules == RULES_CHAOS ? 0.22f : 0.13f;
+		zoneR = zoneR - speed * dt < 3.5f ? 3.5f : zoneR - speed * dt;
+	}
+	for ( int i = 0; i < PLAYER_COUNT; i++ )
+	{
+		Player &pl = p[i];
+		if ( !pl.active ) continue;
+		if ( phase == PH_PLAYING && !pl.fallen && Len2D( pl.pos ) > zoneR )
+		{
+			pl.stab -= 30 * dt;
+			pl.sinceHit = 0;
+			if ( pl.stab <= 0 && !pl.fallen ) { pl.fallen = true; pl.fallTimer = 1.2f; }
+		}
+		if ( pl.fallen && phase == PH_PLAYING && pl.fallTimer < 0.9f && pl.lives > 0 && pl.stab <= 0 )
+		{
+			// first falls cost a life: back on the chair a moment later
+			pl.lives--;
+			pl.stab = 0.01f;
+			char b[64];
+			snprintf( b, sizeof( b ), pl.lives == 1 ? "%s: QUEDA 1 VIDA" : "%s: ÚLTIMA VIDA", i == human ? "TÚ" : TEAM_UP[pl.team] );
+			if ( i == human ) SetBanner( b, 1.1f, pl.team );
+		}
+		else if ( pl.fallen && phase == PH_PLAYING && pl.fallTimer < 0.9f && pl.lives <= 0 )
+		{
+			int by = pl.lastHitBy >= 0 && p[pl.lastHitBy].team != pl.team ? pl.lastHitBy : -1;
+			Eliminate( i, by, ev );
+			SetBanner( i == human ? "¡TE ELIMINARON!" : "¡ELIMINADO!", 1.3f, 1 - pl.team );
+		}
+	}
+	if ( phase == PH_PLAYING )
+	{
+		int a0 = Alive( 0 ), a1 = Alive( 1 );
+		if ( a0 == 0 || a1 == 0 ) RoundWin( a0 > 0 ? 0 : 1, ev );
+	}
+}

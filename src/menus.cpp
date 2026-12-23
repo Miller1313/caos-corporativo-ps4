@@ -1,16 +1,11 @@
 #include "menus.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "ui.h"
 
 Menu g_menu;
-
-static const char *TEAM_NAMES[2] = { "ROJO", "AZUL" };
-static const Col TEAM_COL[2] = { Col( 0.95f, 0.25f, 0.2f ), Col( 0.25f, 0.5f, 1.0f ) };
-static const char *SKILL_NAMES[SK_COUNT] = { "TURBO", "IMÁN", "CAOS" };
-
-static Col Hex( uint32_t h, float a = 1 ) { return Col( ( ( h >> 16 ) & 255 ) / 255.0f, ( ( h >> 8 ) & 255 ) / 255.0f, ( h & 255 ) / 255.0f, a ); }
 
 static void Money( char *buf, size_t n, int v )
 {
@@ -19,47 +14,9 @@ static void Money( char *buf, size_t n, int v )
 	int len = (int)strlen( raw ), o = 0;
 	char out[48];
 	if ( v < 0 ) out[o++] = '-';
-	for ( int i = 0; i < len; i++ )
-	{
-		out[o++] = raw[i];
-		if ( ( len - 1 - i ) % 3 == 0 && i != len - 1 ) out[o++] = '.';
-	}
+	for ( int i = 0; i < len; i++ ) { out[o++] = raw[i]; if ( ( len - 1 - i ) % 3 == 0 && i != len - 1 ) out[o++] = '.'; }
 	out[o] = 0;
 	snprintf( buf, n, "%s", out );
-}
-
-// ---------------------------------------------------------------- shared pieces
-static void Header( const char *title )
-{
-	UI &u = g_ui;
-	u.Rect( 0, 0, 1920, 120, Col( 0.03f, 0.04f, 0.07f, 0.88f ) );
-	u.Rect( 0, 118, 1920, 4, C::Accent );
-	u.Text( 80, 82, 46, C::White, title );
-	char m[32];
-	Money( m, sizeof( m ), g_profile.coins );
-	u.Textf( 1840, 66, 34, C::Accent, RIGHT, "$ %s", m );
-	u.Textf( 1840, 102, 20, C::Grey, RIGHT, "Liga %s · %d LP", LEAGUES[g_profile.LeagueIndex()].name, g_profile.lp );
-}
-
-void Menu::Prompts( const char *text )
-{
-	UI &u = g_ui;
-	u.Rect( 0, 1010, 1920, 70, Col( 0.03f, 0.04f, 0.07f, 0.85f ) );
-	u.Text( 960, 1056, 26, C::Grey, text, CENTER );
-}
-
-static void Row( float x, float y, float w, float h, bool selected, bool enabled = true )
-{
-	UI &u = g_ui;
-	u.Rect( x, y, w, h, selected ? Col( 0.2f, 0.24f, 0.34f, 0.95f ) : C::Panel );
-	if ( selected ) { u.Rect( x, y, 8, h, C::Accent ); u.Frame( x, y, w, h, 2, C::Accent.Alpha( 0.6f ) ); }
-	if ( !enabled ) u.Rect( x, y, w, h, Col( 0, 0, 0, 0.35f ) );
-}
-
-static void Bar( float x, float y, float w, float h, float t, const Col &c )
-{
-	g_ui.Rect( x, y, w, h, Col( 0, 0, 0, 0.5f ) );
-	g_ui.Rect( x, y, w * Clampf( t, 0, 1 ), h, c );
 }
 
 void Menu::Flash( const char *msg ) { snprintf( flash, sizeof( flash ), "%s", msg ); flashT = 2.2f; }
@@ -108,36 +65,6 @@ void Menu::StartQuick( bool tourMode )
 	else next = BuildConfig( sportChoice );
 	g_profile.settings.sport = sportChoice < 0 ? g_profile.settings.sport : sportChoice;
 	g_profile.Save();
-}
-
-void Menu::ShowResults( const Game &g, const MatchReward &r, int storyReward )
-{
-	res = Results();
-	res.score[0] = g.score[0]; res.score[1] = g.score[1];
-	res.myTeam = g.cfg.humanTeam; res.winner = g.winner; res.sport = g.cfg.sport;
-	res.golden = g.IsGolden();
-	res.reward = r;
-	res.storyReward = storyReward;
-	if ( g.human >= 0 ) res.me = g.p[g.human].st;
-	if ( tour.on )
-	{
-		int me = g.cfg.humanTeam, other = 1 - me;
-		int sm = g.score[me], so = g.score[other];
-		tour.pts[0] += sm > so ? 3 : sm == so ? 1 : 0;
-		tour.pts[1] += so > sm ? 3 : sm == so ? 1 : 0;
-		tour.gd[0] += sm - so;
-		tour.gd[1] += so - sm;
-		char l[64];
-		snprintf( l, sizeof( l ), "%s %d - %d", SPORT_NAMES[g.cfg.sport], sm, so );
-		tour.log.push_back( l );
-		if ( tour.round >= 2 )
-		{
-			res.tourFinished = true;
-			res.tourWon = tour.pts[0] > tour.pts[1] || ( tour.pts[0] == tour.pts[1] && tour.gd[0] > 0 );
-		}
-	}
-	screen = SCR_RESULTS;
-	sel = 0;
 }
 
 // ---------------------------------------------------------------- input
@@ -426,32 +353,189 @@ MenuAction Menu::Update( const PadInput &in, float dt, bool inMatch )
 	return ACT_NONE;
 }
 
-// ---------------------------------------------------------------- drawing
+// ---------------------------------------------------------------- results
+void Menu::ShowResults( const Game &g, const MatchReward &r, int storyReward, const char *const *names )
+{
+	res = Results();
+	res.score[0] = g.score[0]; res.score[1] = g.score[1];
+	res.myTeam = g.cfg.humanTeam; res.winner = g.winner; res.sport = g.cfg.sport;
+	res.golden = g.IsGolden();
+	res.reward = r;
+	res.storyReward = storyReward;
+	if ( g.human >= 0 ) res.me = g.p[g.human].st;
+	// MVP: most goals, then knocks, then passes
+	int best = -1, bestScore = -1;
+	for ( int i = 0; i < PLAYER_COUNT; i++ )
+	{
+		const MatchStats &s = g.p[i].st;
+		int sc = s.goals * 100 + s.knocks * 10 + s.passes * 3 + s.steals * 2;
+		if ( sc > bestScore ) { bestScore = sc; best = i; }
+	}
+	if ( best >= 0 )
+	{
+		snprintf( res.mvp, sizeof( res.mvp ), "%s", best == g.human ? g_profile.userName.c_str() : names[best] );
+		res.mvpGoals = g.p[best].st.goals;
+		res.mvpIsMe = best == g.human;
+	}
+	if ( tour.on )
+	{
+		int me = g.cfg.humanTeam, other = 1 - me;
+		int sm = g.score[me], so = g.score[other];
+		tour.pts[0] += sm > so ? 3 : sm == so ? 1 : 0;
+		tour.pts[1] += so > sm ? 3 : sm == so ? 1 : 0;
+		tour.gd[0] += sm - so;
+		tour.gd[1] += so - sm;
+		char l[64];
+		snprintf( l, sizeof( l ), "%s   %d - %d", SPORT_NAMES[g.cfg.sport], sm, so );
+		tour.log.push_back( l );
+		if ( tour.round >= 2 )
+		{
+			res.tourFinished = true;
+			res.tourWon = tour.pts[0] > tour.pts[1] || ( tour.pts[0] == tour.pts[1] && tour.gd[0] > 0 );
+		}
+	}
+	screen = SCR_RESULTS;
+	sel = 0;
+	anim = 0;
+}
+
+PreviewKind Menu::Preview( int &index ) const
+{
+	if ( screen == SCR_HOME || screen == SCR_DAILY ) { index = CharacterIndex( g_profile.character ); return PV_CHARACTER; }
+	if ( screen == SCR_SETUP ) { index = CharacterIndex( g_profile.character ); return PV_CHARACTER; }
+	if ( screen != SCR_SHOP ) return PV_NONE;
+	index = sel;
+	return tab == 0 ? PV_CHARACTER : tab == 1 ? PV_CHAIR : tab == 2 ? PV_GOALFX : PV_TRAIL;
+}
+
+// ---------------------------------------------------------------- drawing helpers
+static const char *TEAM_LONG[2] = { "EQUIPO ROJO", "EQUIPO AZUL" };
+
+static void Panel( float x, float y, float w, float h, float r = 18 )
+{
+	UI &u = g_ui;
+	u.Shadow( x, y, w, h, 26, 0.55f );
+	u.RoundV( x, y, w, h, r, Col( 0.09f, 0.105f, 0.16f, 0.94f ), Col( 0.035f, 0.045f, 0.075f, 0.94f ) );
+	u.Rect( x + r, y + 1, w - 2 * r, 2, Col( 1, 1, 1, 0.08f ) );
+}
+
+static void CoinIcon( float cx, float cy, float r )
+{
+	g_ui.Circle( cx, cy, r, C::Accent2 );
+	g_ui.Circle( cx, cy - r * 0.08f, r * 0.84f, C::Accent );
+	g_ui.Text( cx, cy + r * 0.42f, r * 0.95f, Col( 0.45f, 0.25f, 0.02f ), "$", CENTER, DISPLAY, false );
+}
+
+static void TopBar( const char *section )
+{
+	UI &u = g_ui;
+	u.RectV( 0, 0, 1920, 150, Col( 0.02f, 0.025f, 0.05f, 0.92f ), Col( 0.02f, 0.025f, 0.05f, 0.0f ) );
+	float w = u.Width( 34, "CAOS ", DISPLAY );
+	if ( section ) { u.Text( 80, 76, 34, C::White, "CAOS", LEFT, DISPLAY ); u.Text( 80 + w, 76, 34, C::Accent, "CORPORATIVO", LEFT, DISPLAY ); }
+	if ( section && section[0] )
+	{
+		float x = 80 + w + u.Width( 34, "CORPORATIVO", DISPLAY ) + 34;
+		u.Rect( x, 42, 3, 40, Col( 1, 1, 1, 0.3f ) );
+		u.Text( x + 28, 76, 30, C::Grey, section, LEFT, DISPLAY );
+	}
+	// coins and league chips
+	char m[32];
+	int v = g_profile.coins, len;
+	char raw[24];
+	snprintf( raw, sizeof( raw ), "%d", v );
+	len = (int)strlen( raw );
+	int o = 0;
+	for ( int i = 0; i < len; i++ ) { m[o++] = raw[i]; if ( ( len - 1 - i ) % 3 == 0 && i != len - 1 ) m[o++] = '.'; }
+	m[o] = 0;
+	float cw = u.Width( 30, m, DISPLAY ) + 96;
+	u.Round( 1840 - cw, 36, cw, 56, 28, Col( 0, 0, 0, 0.45f ) );
+	CoinIcon( 1840 - cw + 30, 64, 19 );
+	u.Text( 1840 - 26, 77, 30, C::White, m, RIGHT, DISPLAY );
+	const char *lg = LEAGUES[g_profile.LeagueIndex()].name;
+	float lw = u.Width( 20, lg ) + 70;
+	float lx = 1840 - cw - 20 - lw;
+	u.Round( lx, 36, lw, 56, 28, Col( 0, 0, 0, 0.45f ) );
+	u.Circle( lx + 28, 64, 14, C::Cyan );
+	u.Text( lx + 28, 71, 16, Col( 0.02f, 0.1f, 0.15f ), "★", CENTER, BODY, false );
+	u.Text( lx + 50, 71, 20, C::White, lg );
+}
+
+static void Footer( const PadButton *b, const char *const *labels, int n )
+{
+	g_ui.RectV( 0, 960, 1920, 120, Col( 0.02f, 0.025f, 0.05f, 0.0f ), Col( 0.02f, 0.025f, 0.05f, 0.9f ) );
+	g_ui.Prompts( 1840, 1032, b, labels, n, 26 );
+}
+
+static void Chevron( float x, float y, float s, const Col &c, bool right )
+{
+	float d = right ? 1 : -1;
+	g_ui.Poly( x, y - s, x + d * s * 0.35f, y - s, x + d * ( s * 0.35f + s * 0.7f ), y, x + d * s * 0.7f, y, c );
+	g_ui.Poly( x + d * s * 0.7f, y, x + d * ( s * 0.35f + s * 0.7f ), y, x + d * s * 0.35f, y + s, x, y + s, c );
+}
+
+// slanted list item used by every vertical menu
+static void Tile( float x, float y, float w, float h, bool selected, const char *label, const char *right = nullptr, bool enabled = true, float size = 34 )
+{
+	UI &u = g_ui;
+	float sl = h * 0.28f;
+	if ( selected )
+	{
+		u.Slant( x - 6, y - 4, w + 12, h + 8, sl, Col( 1, 0.8f, 0.3f, 0.25f ) );
+		u.SlantH( x, y, w, h, sl, C::Accent, C::Accent2 );
+		u.Text( x + 34, y + h * 0.5f + size * 0.5f, size, Col( 0.06f, 0.04f, 0.02f ), label, LEFT, DISPLAY, false );
+		if ( right ) u.Text( x + w - 30, y + h * 0.5f + size * 0.36f, size * 0.62f, Col( 0.1f, 0.06f, 0.02f ), right, RIGHT, BODY, false );
+		Chevron( x + w - ( right ? 14 : 44 ), y + h * 0.5f, h * 0.18f, Col( 0.1f, 0.06f, 0.02f, right ? 0 : 1 ), true );
+	}
+	else
+	{
+		u.Slant( x, y, w, h, sl, Col( 0.04f, 0.05f, 0.08f, enabled ? 0.78f : 0.5f ) );
+		u.Slant( x, y, 5, h, sl * 5 / w, enabled ? Col( 1, 1, 1, 0.25f ) : Col( 1, 1, 1, 0.08f ) );
+		u.Text( x + 34, y + h * 0.5f + size * 0.5f, size, enabled ? Col( 1, 1, 1, 0.86f ) : C::Dim, label, LEFT, DISPLAY );
+		if ( right ) u.Text( x + w - 30, y + h * 0.5f + size * 0.36f, size * 0.62f, C::Grey, right, RIGHT );
+	}
+}
+
+static void ProgressBar( float x, float y, float w, float h, float t, const Col &a, const Col &b )
+{
+	g_ui.Round( x, y, w, h, h / 2, Col( 0, 0, 0, 0.5f ) );
+	t = Clampf( t, 0, 1 );
+	if ( t > 0.01f ) g_ui.RoundV( x, y, w * t < h ? h : w * t, h, h / 2, a, b );
+}
+
+static void Chip( float x, float y, const char *text, const Col &bg, const Col &fg, Align a = LEFT, float size = 18 )
+{
+	float w = g_ui.Width( size, text ) + size * 1.6f, h = size * 2.0f;
+	if ( a == RIGHT ) x -= w;
+	if ( a == CENTER ) x -= w / 2;
+	g_ui.Round( x, y, w, h, h / 2, bg );
+	g_ui.Text( x + w / 2, y + h / 2 + size * 0.5f, size, fg, text, CENTER, BODY, false );
+}
+
+static void Preview3D( GLuint tex, float x, float y, float w, float h )
+{
+	if ( !tex ) return;
+	UI &u = g_ui;
+	float s = w < h ? w : h;
+	u.Image( tex, x + ( w - s ) / 2, y + ( h - s ) / 2, s, s );
+}
+
+// ---------------------------------------------------------------- screens
 void Menu::Draw( float time, bool inMatch )
 {
 	UI &u = g_ui;
+	anim += 1.0f / 60.0f;
 	switch ( screen )
 	{
-	case SCR_TITLE:
-	{
-		u.Rect( 0, 0, 1920, 1080, Col( 0, 0, 0, 0.35f ) );
-		u.Text( 960, 430, 150, C::White, "CAOS", CENTER );
-		u.Text( 960, 540, 76, C::Accent, "CORPORATIVO", CENTER );
-		u.Text( 960, 610, 30, C::Grey, "Deportes 3 vs 3 en sillas de oficina", CENTER );
-		float a = 0.5f + 0.5f * sinf( time * 3.5f );
-		u.Text( 960, 820, 40, C::White.Alpha( 0.4f + 0.6f * a ), "Presiona ✕ para empezar", CENTER );
-		u.Text( 960, 1040, 20, C::Dim, "Versión PS4 · GoldHEN", CENTER );
-		break;
-	}
+	case SCR_TITLE: DrawTitle( time ); break;
 	case SCR_DAILY: DrawHome( time ); DrawDaily(); break;
 	case SCR_HOME: DrawHome( time ); break;
-	case SCR_SETUP: DrawSetup(); break;
+	case SCR_SETUP: DrawSetup( time ); break;
 	case SCR_STORY: DrawStory(); break;
 	case SCR_RETOS: DrawRetos(); break;
-	case SCR_SHOP: DrawShop(); break;
+	case SCR_SHOP: DrawShop( time ); break;
 	case SCR_PROFILE: DrawProfile(); break;
-	case SCR_SETTINGS: if ( inMatch ) u.Rect( 0, 0, 1920, 1080, Col( 0, 0, 0, 0.55f ) ); DrawSettings(); break;
-	case SCR_CONTROLS: u.Rect( 0, 0, 1920, 1080, Col( 0, 0, 0, 0.55f ) ); DrawControls(); break;
+	case SCR_SETTINGS: DrawSettings( inMatch ); break;
+	case SCR_CONTROLS: DrawControls(); break;
 	case SCR_PAUSE: DrawPause(); break;
 	case SCR_CONFIRM_QUIT: DrawPause(); DrawConfirm(); break;
 	case SCR_RESULTS: DrawResults(); break;
@@ -459,359 +543,571 @@ void Menu::Draw( float time, bool inMatch )
 	if ( flashT > 0 && flash[0] )
 	{
 		float a = Clampf( flashT / 0.4f, 0, 1 );
-		float w = u.Width( 30, flash ) + 80;
-		u.Rect( 960 - w / 2, 930, w, 62, Col( 0.1f, 0.12f, 0.18f, 0.95f * a ) );
-		u.Rect( 960 - w / 2, 930, w, 4, C::Accent.Alpha( a ) );
-		u.Text( 960, 973, 30, C::White.Alpha( a ), flash, CENTER );
+		float w = u.Width( 26, flash ) + 110;
+		u.Shadow( 960 - w / 2, 880, w, 70, 20, 0.5f * a );
+		u.Round( 960 - w / 2, 880, w, 70, 35, Col( 0.08f, 0.09f, 0.14f, 0.96f * a ) );
+		u.Circle( 960 - w / 2 + 36, 915, 14, C::Accent.Alpha( a ) );
+		u.Text( 960 - w / 2 + 36, 922, 18, Col( 0.2f, 0.1f, 0, a ), "!", CENTER, DISPLAY, false );
+		u.Text( 960 + 18, 924, 26, C::White.Alpha( a ), flash, CENTER );
 	}
+}
+
+void Menu::DrawTitle( float time )
+{
+	UI &u = g_ui;
+	u.RectV( 0, 0, 1920, 1080, Col( 0.01f, 0.015f, 0.03f, 0.35f ), Col( 0.01f, 0.015f, 0.03f, 0.85f ) );
+	float t = Clampf( time / 1.2f, 0, 1 );
+	float e = 1 - ( 1 - t ) * ( 1 - t );
+	u.Slant( 560 - 400 * ( 1 - e ), 470, 800, 16, 30, C::Accent.Alpha( e ) );
+	u.Text( 960, 440, 210, C::White.Alpha( e ), "CAOS", CENTER, DISPLAY );
+	u.Text( 960, 590, 86, C::Accent.Alpha( e ), "CORPORATIVO", CENTER, DISPLAY );
+	u.Text( 960, 650, 26, C::Grey.Alpha( e ), "DEPORTES 3 VS 3 EN SILLAS DE OFICINA", CENTER );
+	float a = 0.45f + 0.55f * ( 0.5f + 0.5f * sinf( time * 3.2f ) );
+	float bw = u.Width( 30, "PRESIONA      PARA EMPEZAR", DISPLAY );
+	float bx = 960 - bw / 2;
+	float pw = u.Text( bx, 858, 30, C::White.Alpha( a ), "PRESIONA", LEFT, DISPLAY );
+	u.Button( BTN_CROSS, bx + pw + 40, 845, 36 );
+	u.Text( bx + pw + 80, 858, 30, C::White.Alpha( a ), "PARA EMPEZAR", LEFT, DISPLAY );
+	u.Text( 960, 1040, 18, C::Dim, "Versión PS4 · GoldHEN", CENTER );
 }
 
 void Menu::DrawHome( float time )
 {
 	UI &u = g_ui;
-	u.Rect( 0, 0, 760, 1080, Col( 0.02f, 0.03f, 0.06f, 0.78f ) );
-	u.Text( 90, 150, 84, C::White, "CAOS" );
-	u.Text( 92, 215, 42, C::Accent, "CORPORATIVO" );
+	u.RectH( 0, 0, 1200, 1080, Col( 0.015f, 0.02f, 0.04f, 0.93f ), Col( 0.015f, 0.02f, 0.04f, 0.0f ) );
+	u.RectH( 1250, 0, 670, 1080, Col( 0.015f, 0.02f, 0.04f, 0.0f ), Col( 0.015f, 0.02f, 0.04f, 0.75f ) );
+	TopBar( nullptr );
+	// logo
+	u.Slant( 96, 268, 470, 12, 14, C::Accent );
+	u.Text( 100, 232, 120, C::White, "CAOS", LEFT, DISPLAY );
+	u.Text( 104, 330, 50, C::Accent, "CORPORATIVO", LEFT, DISPLAY );
 	static const char *items[7] = { "JUGAR", "TORNEO", "MODO HISTORIA", "RETOS", "TIENDA", "PERFIL", "AJUSTES" };
-	static const char *subs[7] = { "Partido rápido contra bots", "3 partidos seguidos, gana el que sume más puntos",
-								   "12 departamentos hasta llegar al CEO", "Retos diarios y semanales",
-								   "Personajes, sillas, efectos de gol y estelas", "Estadísticas, liga y logros",
-								   "Cámara, vibración y más" };
+	static const char *subs[7] = { "Partido rápido 3 vs 3 contra bots", "Tres partidos seguidos: gana quien sume más puntos",
+								   "Doce departamentos hasta enfrentar al CEO", "Retos diarios y semanales con premios",
+								   "Personajes, sillas, efectos de gol y estelas", "Tus estadísticas, tu liga y tus logros",
+								   "Cámara, vibración, eventos y más" };
 	for ( int i = 0; i < 7; i++ )
 	{
-		float y = 290 + i * 96;
-		Row( 70, y, 620, 84, sel == i );
-		u.Text( 105, y + ( sel == i ? 42 : 54 ), 32, sel == i ? C::White : C::Grey, items[i] );
-		if ( sel == i ) u.Text( 105, y + 72, 17, C::Accent, subs[i] );
+		float y = 392 + i * 78;
+		float slide = Clampf( anim * 4 - i * 0.12f, 0, 1 );
+		Tile( 96 - ( 1 - slide ) * 60, y, 520, 64, sel == i, items[i], nullptr, true, 32 );
 	}
-	char m[32];
-	Money( m, sizeof( m ), g_profile.coins );
-	u.Rect( 1360, 40, 500, 150, C::Panel );
-	u.Textf( 1830, 100, 44, C::Accent, RIGHT, "$ %s", m );
-	u.Text( 1830, 135, 20, C::Grey, "billetes", RIGHT );
+	u.Text( 104, 958, 22, C::Grey, subs[sel] );
+
+	// player card with 3D character
+	float px = 1330, py = 170, pw = 500, ph = 720;
+	Panel( px, py, pw, ph, 22 );
+	u.RoundV( px + 12, py + 12, pw - 24, 470, 16, Col( 0.2f, 0.24f, 0.36f, 0.6f ), Col( 0.05f, 0.06f, 0.1f, 0.2f ) );
+	Preview3D( previewTex, px + 12, py + 2, pw - 24, 490 );
+	int ci = CharacterIndex( g_profile.character );
+	u.Text( px + 34, py + 540, 40, C::White, g_profile.userName.c_str(), LEFT, DISPLAY );
+	u.Text( px + 34, py + 575, 20, C::Grey, CHARACTERS[ci].name );
 	int li = g_profile.LeagueIndex();
-	u.Textf( 1830, 172, 24, C::White, RIGHT, "Liga %s", LEAGUES[li].name );
-	u.Textf( 1830, 1000, 22, C::Dim, RIGHT, "%s · %s", g_profile.userName.c_str(), CHARACTERS[CharacterIndex( g_profile.character )].name );
+	u.Textf( px + 34, py + 625, 22, C::Cyan, LEFT, BODY, "LIGA %s", LEAGUES[li].name );
+	float lt = li + 1 < LEAGUE_COUNT ? (float)( g_profile.lp - LEAGUES[li].min ) / ( LEAGUES[li + 1].min - LEAGUES[li].min ) : 1.0f;
+	ProgressBar( px + 34, py + 640, pw - 68, 12, lt, C::Cyan, Col( 0.2f, 0.5f, 1.0f ) );
+	const Stats &s = g_profile.stats;
+	char b1[32], b2[32], b3[32];
+	snprintf( b1, 32, "%d", s.wins ); snprintf( b2, 32, "%d", s.goals ); snprintf( b3, 32, "%d", s.matches );
+	const char *vals[3] = { b1, b2, b3 }, *labs[3] = { "VICTORIAS", "GOLES", "PARTIDOS" };
+	for ( int k = 0; k < 3; k++ )
+	{
+		float cx = px + 34 + k * ( pw - 68 ) / 3;
+		u.Text( cx, py + 700, 30, C::White, vals[k], LEFT, DISPLAY );
+		u.Text( cx, py + 718, 13, C::Dim, labs[k] );
+	}
+	// challenge of the day
+	if ( !g_profile.daily.empty() )
+	{
+		const Challenge &c = g_profile.daily[0];
+		Panel( 1330, 908, 500, 52, 16 );
+		u.Text( 1350, 941, 16, C::Accent, "RETO DIARIO" );
+		u.Text( 1365 + u.Width( 16, "RETO DIARIO" ), 941, 16, C::White, c.text.c_str() );
+		u.Textf( 1810, 941, 16, C::Grey, RIGHT, BODY, "%d/%d", c.prog, c.n );
+	}
 	(void)time;
-	Prompts( "✕ Seleccionar     ↑↓ Moverse" );
+	static const PadButton pb[2] = { BTN_CROSS, BTN_DPAD };
+	static const char *pl[2] = { "Seleccionar", "Moverse" };
+	Footer( pb, pl, 2 );
 }
 
 void Menu::DrawDaily()
 {
 	UI &u = g_ui;
-	u.Rect( 0, 0, 1920, 1080, Col( 0, 0, 0, 0.6f ) );
-	u.Rect( 560, 300, 800, 440, C::PanelLight );
-	u.Rect( 560, 300, 800, 6, C::Accent );
+	u.Rect( 0, 0, 1920, 1080, Col( 0, 0, 0, 0.62f ) );
+	float x = 460, y = 290, w = 1000, h = 480;
+	Panel( x, y, w, h, 26 );
+	u.RectH( x, y + 40, w, 6, C::Accent.Alpha( 0 ), C::Accent );
+	u.Text( x + w / 2, y + 120, 64, C::White, "RECOMPENSA DIARIA", CENTER, DISPLAY );
 	int day = g_profile.DailyStreakNext();
-	u.Text( 960, 390, 48, C::White, "RECOMPENSA DIARIA", CENTER );
-	u.Textf( 960, 450, 26, C::Grey, CENTER, "Día %d de 7 · entra cada día para subir la racha", day );
+	u.Textf( x + w / 2, y + 165, 22, C::Grey, CENTER, BODY, "Día %d de 7 · entra cada día para subir tu racha", day );
 	for ( int i = 0; i < 7; i++ )
 	{
-		float x = 610 + i * 100;
+		float cx = x + 110 + i * 130, cy = y + 290;
 		bool cur = i + 1 == day, done = i + 1 < day;
-		u.Rect( x, 490, 88, 120, cur ? Col( 0.35f, 0.28f, 0.08f, 0.95f ) : C::Panel );
-		if ( cur ) u.Frame( x, 490, 88, 120, 3, C::Accent );
-		u.Textf( x + 44, 530, 20, C::Grey, CENTER, "Día %d", i + 1 );
-		u.Textf( x + 44, 580, 26, done ? C::Dim : C::Accent, CENTER, "%d", DAILY_REWARDS[i] );
+		if ( cur ) { u.Circle( cx, cy, 62, C::Accent.Alpha( 0.25f + 0.15f * sinf( anim * 5 ) ) ); u.Circle( cx, cy, 54, C::Accent ); }
+		else u.Circle( cx, cy, 54, done ? Col( 0.15f, 0.35f, 0.2f, 0.95f ) : Col( 0.1f, 0.11f, 0.16f, 0.95f ) );
+		Col tc = cur ? Col( 0.2f, 0.1f, 0 ) : done ? C::Green : C::White;
+		u.Textf( cx, cy + 4, 30, tc, CENTER, DISPLAY, "%d", DAILY_REWARDS[i] );
+		u.Textf( cx, cy + 28, 13, cur ? Col( 0.3f, 0.15f, 0 ) : C::Grey, CENTER, BODY, "DÍA %d", i + 1 );
+		if ( done ) u.Text( cx + 38, cy - 34, 22, C::Green, "✓", CENTER );
 	}
-	u.Text( 960, 690, 30, C::White, "✕ Reclamar", CENTER );
+	float bw = 300;
+	u.RoundV( x + w / 2 - bw / 2, y + 390, bw, 64, 32, C::Accent, C::Accent2 );
+	u.Button( BTN_CROSS, x + w / 2 - 78, y + 422, 34 );
+	u.Text( x + w / 2 + 20, y + 434, 30, Col( 0.1f, 0.05f, 0 ), "RECLAMAR", CENTER, DISPLAY, false );
 }
 
-void Menu::DrawSetup()
+void Menu::DrawSetup( float time )
 {
 	UI &u = g_ui;
-	Header( setupTour ? "TORNEO · 3 PARTIDOS" : "PARTIDO RÁPIDO" );
+	u.RectH( 0, 0, 1920, 1080, Col( 0.015f, 0.02f, 0.04f, 0.94f ), Col( 0.015f, 0.02f, 0.04f, 0.6f ) );
+	TopBar( setupTour ? "TORNEO" : "PARTIDO RÁPIDO" );
 	const Settings &st = g_profile.settings;
-	char v[9][96];
+	static const int TARGETS[SPORT_COUNT] = { 5, 5, 15, 11, 7, 5, 3, 3, 15, 5 };
+	char v[8][96];
 	snprintf( v[0], 96, "%s", sportChoice < 0 ? "Aleatorio" : SPORT_NAMES[sportChoice] );
 	snprintf( v[1], 96, "%s", st.arena < 0 ? "Aleatorio" : ARENA_NAMES[st.arena] );
 	snprintf( v[2], 96, "%s", RULES_NAMES[st.rules] );
 	snprintf( v[3], 96, "%s", DIFF_NAMES[st.difficulty] );
-	static const int TARGETS[SPORT_COUNT] = { 5, 5, 15, 11, 7, 5, 3, 3, 15, 5 };
-	if ( st.rules == RULES_POINTS ) snprintf( v[4], 96, "Hasta %d puntos", TARGETS[sportChoice < 0 ? 0 : sportChoice] ); else snprintf( v[4], 96, "%d min", st.minutes );
-	snprintf( v[5], 96, "%s", TEAM_NAMES[teamChoice] );
+	if ( st.rules == RULES_POINTS ) snprintf( v[4], 96, "Hasta %d", TARGETS[sportChoice < 0 ? 0 : sportChoice] ); else snprintf( v[4], 96, "%d minutos", st.minutes );
+	snprintf( v[5], 96, "%s", teamChoice == 0 ? "Rojo" : "Azul" );
 	snprintf( v[6], 96, "%s", CHARACTERS[CharacterIndex( g_profile.character )].name );
-	snprintf( v[7], 96, "%s", st.events ? "Sí" : "No" );
-	v[8][0] = 0;
-	static const char *labels[9] = { "Deporte", "Escenario", "Reglas", "Dificultad", "Duración", "Tu equipo", "Tu personaje", "Eventos de oficina", "" };
-	const char *desc[9] = { sportChoice < 0 ? "Que decida la suerte" : SPORT_DESC[sportChoice], st.arena < 0 ? "Cualquier escenario" : ARENA_DESC[st.arena],
-							RULES_DESC[st.rules], st.difficulty == DIFF_HARD ? "+30% de billetes" : st.difficulty == DIFF_EASY ? "-30% de billetes" : "Billetes normales",
-							"", "Los equipos se distinguen por el color de la silla", "Compra más en la tienda", "Apagones, café derramado, viento...", "" };
-	for ( int i = 0; i < 9; i++ )
+	snprintf( v[7], 96, "%s", st.events ? "Activados" : "Desactivados" );
+	static const char *labels[8] = { "DEPORTE", "ESCENARIO", "REGLAS", "DIFICULTAD", "DURACIÓN", "EQUIPO", "PERSONAJE", "EVENTOS" };
+	for ( int i = 0; i < 8; i++ )
 	{
-		float y = 145 + i * 86;
-		if ( i == 8 )
-		{
-			Row( 560, y + 10, 800, 80, sel == 8 );
-			u.Text( 960, y + 64, 40, sel == 8 ? C::Accent : C::White, "✕  INICIAR", CENTER );
-			continue;
-		}
-		Row( 260, y, 1400, 76, sel == i );
-		u.Text( 300, y + 48, 30, C::Grey, labels[i] );
-		Col vc = i == 5 ? TEAM_COL[teamChoice] : C::White;
-		u.Textf( 1280, y + 48, 32, vc, CENTER, "‹  %s  ›", v[i] );
+		float y = 190 + i * 84;
+		bool s = sel == i;
+		Tile( 96, y, 780, 70, s, labels[i], "", true, 28 );
+		Col vc = s ? Col( 0.08f, 0.05f, 0.02f ) : ( i == 5 ? ( teamChoice == 0 ? C::Red : C::Blue ) : C::White );
+		u.Text( 660, y + 47, 26, vc, v[i], CENTER, BODY, !s );
+		Chevron( 470, y + 35, 10, s ? Col( 0.08f, 0.05f, 0.02f ) : C::Dim, false );
+		Chevron( 850, y + 35, 10, s ? Col( 0.08f, 0.05f, 0.02f ) : C::Dim, true );
 	}
-	if ( sel < 8 && desc[sel][0] ) u.Text( 960, 985, 24, C::Accent, desc[sel], CENTER );
-	Prompts( "←→ Cambiar     ✕ Iniciar     ○ Volver" );
+	// start button
+	bool go = sel == 8;
+	float by = 190 + 8 * 84 + 14;
+	if ( go ) u.Shadow( 96, by, 780, 84, 18, 0.6f );
+	u.SlantH( 96, by, 780, 84, 22, go ? C::Green : Col( 0.1f, 0.35f, 0.18f, 0.9f ), go ? Col( 0.1f, 0.7f, 0.35f ) : Col( 0.05f, 0.25f, 0.12f, 0.9f ) );
+	u.Button( BTN_CROSS, 400, by + 42, 40 );
+	u.Text( 450, by + 62, 44, C::White, "INICIAR PARTIDO", LEFT, DISPLAY );
+
+	// info panel
+	float px = 960, py = 190, pw = 880, ph = 760;
+	Panel( px, py, pw, ph, 22 );
+	const char *sportName = sportChoice < 0 ? "ALEATORIO" : SPORT_NAMES[sportChoice];
+	u.Text( px + 50, py + 120, 96, C::White, sportName, LEFT, DISPLAY );
+	u.Text( px + 54, py + 170, 24, C::Grey, sportChoice < 0 ? "Que decida la suerte" : SPORT_DESC[sportChoice] );
+	u.Rect( px + 50, py + 200, pw - 100, 2, C::Line );
+	struct { const char *k; const char *v; } rows[] = {
+		{ "Reglas", RULES_DESC[st.rules] },
+		{ "Escenario", st.arena < 0 ? "Cualquier escenario" : ARENA_DESC[st.arena] },
+		{ "Dificultad", st.difficulty == DIFF_HARD ? "Bots fuertes · +30% de billetes" : st.difficulty == DIFF_EASY ? "Bots tranquilos · -30% de billetes" : "Equilibrado · billetes normales" },
+		{ "Eventos", st.events ? "Apagones, café derramado, viento, carrito..." : "Partido sin sorpresas" } };
+	for ( int k = 0; k < 4; k++ )
+	{
+		u.Text( px + 54, py + 262 + k * 66, 18, C::Accent, rows[k].k );
+		u.Text( px + 54, py + 292 + k * 66, 22, C::White, rows[k].v );
+	}
+	u.RoundV( px + 40, py + 540, 300, 200, 16, Col( 0.2f, 0.24f, 0.36f, 0.5f ), Col( 0.05f, 0.06f, 0.1f, 0.1f ) );
+	Preview3D( previewTex, px + 40, py + 520, 300, 230 );
+	u.Text( px + 370, py + 610, 18, C::Grey, "Tu personaje" );
+	u.Text( px + 370, py + 650, 34, C::White, v[6], LEFT, DISPLAY );
+	u.Text( px + 370, py + 690, 18, teamChoice == 0 ? C::Red : C::Blue, TEAM_LONG[teamChoice] );
+	(void)time;
+	static const PadButton pb[3] = { BTN_DPAD, BTN_CROSS, BTN_CIRCLE };
+	static const char *pl[3] = { "Cambiar", "Iniciar", "Volver" };
+	Footer( pb, pl, 3 );
 }
 
 void Menu::DrawStory()
 {
 	UI &u = g_ui;
-	Header( "MODO HISTORIA" );
+	u.RectH( 0, 0, 1920, 1080, Col( 0.015f, 0.02f, 0.04f, 0.94f ), Col( 0.015f, 0.02f, 0.04f, 0.6f ) );
+	TopBar( "MODO HISTORIA" );
 	int first = sel - 4 < 0 ? 0 : sel - 4;
-	if ( first > STORY_COUNT - 8 ) first = STORY_COUNT - 8;
-	for ( int k = 0; k < 8; k++ )
+	if ( first > STORY_COUNT - 9 ) first = STORY_COUNT - 9;
+	for ( int k = 0; k < 9; k++ )
 	{
 		int i = first + k;
 		const StoryLevel &L = STORY[i];
 		bool done = g_profile.StoryDone( L.id ), unlocked = i == 0 || g_profile.StoryDone( STORY[i - 1].id ), ready = SPORT_READY[L.sport];
-		float y = 160 + k * 104;
-		Row( 160, y, 1600, 92, sel == i, unlocked && ready );
-		u.Textf( 200, y + 42, 30, unlocked ? C::White : C::Dim, LEFT, "%d. %s", i + 1, L.dept );
-		u.Textf( 200, y + 76, 20, C::Grey, LEFT, "%s · %s · %s · %d min", SPORT_NAMES[L.sport], RULES_NAMES[L.rules], DIFF_NAMES[L.diff], L.minutes );
-		u.Text( 760, y + 58, 18, C::Grey, L.desc );
-		const char *state = done ? "✓ COMPLETADO" : !unlocked ? "BLOQUEADO" : !ready ? "PRÓXIMAMENTE" : "";
-		u.Textf( 1720, y + 42, 26, C::Accent, RIGHT, "+%d", L.reward );
-		u.Text( 1720, y + 76, 20, done ? C::Green : C::Dim, state, RIGHT );
+		float y = 180 + k * 84;
+		char lab[64];
+		snprintf( lab, sizeof( lab ), "%02d  %s", i + 1, L.dept );
+		Tile( 96, y, 760, 70, sel == i, lab, done ? "✓" : !unlocked ? "BLOQUEADO" : nullptr, unlocked && ready, 28 );
 	}
-	Prompts( "✕ Jugar     ○ Volver" );
+	const StoryLevel &L = STORY[sel];
+	bool done = g_profile.StoryDone( L.id ), unlocked = sel == 0 || g_profile.StoryDone( STORY[sel - 1].id ), ready = SPORT_READY[L.sport];
+	float px = 960, py = 180, pw = 880, ph = 770;
+	Panel( px, py, pw, ph, 22 );
+	u.Textf( px + 50, py + 70, 22, C::Accent, LEFT, BODY, "DEPARTAMENTO %d DE %d", sel + 1, STORY_COUNT );
+	u.Text( px + 50, py + 175, 92, C::White, L.dept, LEFT, DISPLAY );
+	u.Text( px + 54, py + 225, 24, C::Grey, L.desc );
+	float cx = px + 50;
+	const char *chips[4] = { SPORT_NAMES[L.sport], RULES_NAMES[L.rules], DIFF_NAMES[L.diff], ARENA_NAMES[L.arena] };
+	for ( int k = 0; k < 4; k++ )
+	{
+		Chip( cx, py + 260, chips[k], Col( 1, 1, 1, 0.1f ), C::White );
+		cx += u.Width( 18, chips[k] ) + 50;
+	}
+	u.Textf( px + 54, py + 360, 20, C::Grey, LEFT, BODY, "Duración: %d minutos", L.minutes );
+	CoinIcon( px + 76, py + 450, 26 );
+	u.Textf( px + 118, py + 470, 56, C::Accent, LEFT, DISPLAY, "+%d", L.reward );
+	u.Text( px + 54, py + 510, 18, C::Grey, "Premio al ganar por primera vez" );
+	const char *state = done ? "COMPLETADO" : !unlocked ? "BLOQUEADO · gana el nivel anterior" : !ready ? "PRÓXIMAMENTE" : "LISTO PARA JUGAR";
+	Col sc = done ? C::Green : !unlocked ? C::Circle : !ready ? C::Dim : C::Cyan;
+	u.Round( px + 50, py + 600, pw - 100, 80, 20, sc.Alpha( 0.15f ) );
+	u.Text( px + pw / 2, py + 653, 34, sc, state, CENTER, DISPLAY );
+	static const PadButton pb[2] = { BTN_CROSS, BTN_CIRCLE };
+	static const char *pl[2] = { "Jugar", "Volver" };
+	Footer( pb, pl, 2 );
 }
 
 void Menu::DrawRetos()
 {
 	UI &u = g_ui;
-	Header( "RETOS" );
-	auto list = [&]( const std::vector<Challenge> &v, float x, const char *title )
+	u.Rect( 0, 0, 1920, 1080, Col( 0.015f, 0.02f, 0.04f, 0.88f ) );
+	TopBar( "RETOS" );
+	auto column = [&]( const std::vector<Challenge> &v, float x, const char *title, const char *sub )
 	{
-		u.Text( x, 200, 34, C::Accent, title );
+		u.Text( x, 220, 48, C::White, title, LEFT, DISPLAY );
+		u.Text( x, 252, 18, C::Grey, sub );
 		for ( size_t i = 0; i < v.size(); i++ )
 		{
 			const Challenge &c = v[i];
-			float y = 230 + i * 150;
-			u.Rect( x, y, 760, 130, C::Panel );
-			u.Text( x + 30, y + 48, 26, c.done ? C::Green : C::White, c.text.c_str() );
-			Bar( x + 30, y + 80, 400, 18, (float)c.prog / ( c.n > 0 ? c.n : 1 ), c.done ? C::Green : C::Accent );
-			u.Textf( x + 450, y + 97, 22, C::Grey, LEFT, "%d / %d", c.prog, c.n );
-			u.Textf( x + 730, y + 97, 26, C::Accent, RIGHT, "+%d", c.reward );
+			float y = 290 + i * 170;
+			Panel( x, y, 800, 145, 18 );
+			if ( c.done ) u.Round( x, y, 800, 145, 18, Col( 0.1f, 0.45f, 0.2f, 0.25f ) );
+			u.Circle( x + 60, y + 72, 34, c.done ? C::Green : Col( 1, 1, 1, 0.08f ) );
+			u.Text( x + 60, y + 84, 30, c.done ? Col( 0.02f, 0.2f, 0.05f ) : C::Grey, c.done ? "✓" : "★", CENTER, BODY, false );
+			u.Text( x + 120, y + 62, 26, C::White, c.text.c_str() );
+			ProgressBar( x + 120, y + 90, 420, 16, (float)c.prog / ( c.n > 0 ? c.n : 1 ), c.done ? C::Green : C::Accent, c.done ? Col( 0.1f, 0.6f, 0.3f ) : C::Accent2 );
+			u.Textf( x + 560, y + 105, 20, C::Grey, LEFT, BODY, "%d / %d", c.prog, c.n );
+			float rw = u.Width( 30, "0000", DISPLAY );
+			CoinIcon( x + 760 - rw - 24, y + 96, 16 );
+			u.Textf( x + 765, y + 108, 30, C::Accent, RIGHT, DISPLAY, "%d", c.reward );
 		}
 	};
-	list( g_profile.daily, 160, "Retos diarios" );
-	list( g_profile.weekly, 1000, "Retos semanales" );
-	u.Textf( 960, 800, 24, C::Grey, CENTER, "Racha de recompensa diaria: %d de 7 días", g_profile.loginStreak );
-	Prompts( "Los retos se renuevan solos cada día y cada semana     ○ Volver" );
+	column( g_profile.daily, 120, "DIARIOS", "Se renuevan cada día" );
+	column( g_profile.weekly, 1000, "SEMANALES", "Se renuevan cada lunes" );
+	u.Text( 120, 860, 22, C::Grey, "Racha de recompensa diaria" );
+	for ( int i = 0; i < 7; i++ ) u.Circle( 160 + u.Width( 22, "Racha de recompensa diaria" ) + i * 40, 852, 14, i < g_profile.loginStreak ? C::Accent : Col( 1, 1, 1, 0.12f ) );
+	static const PadButton pb[1] = { BTN_CIRCLE };
+	static const char *pl[1] = { "Volver" };
+	Footer( pb, pl, 1 );
 }
 
-void Menu::DrawShop()
+void Menu::DrawShop( float time )
 {
 	UI &u = g_ui;
-	Header( "TIENDA" );
+	u.RectH( 0, 0, 1920, 1080, Col( 0.015f, 0.02f, 0.04f, 0.95f ), Col( 0.02f, 0.03f, 0.06f, 0.85f ) );
+	TopBar( "TIENDA" );
 	static const char *tabs[4] = { "PERSONAJES", "SILLAS", "EFECTOS DE GOL", "ESTELAS" };
+	float tx = 150;
+	u.Button( BTN_L1, 110, 186, 30 );
 	for ( int t = 0; t < 4; t++ )
 	{
-		float x = 160 + t * 410;
-		u.Rect( x, 150, 390, 64, t == tab ? Col( 0.3f, 0.25f, 0.08f, 0.95f ) : C::Panel );
-		if ( t == tab ) u.Rect( x, 210, 390, 4, C::Accent );
-		u.Text( x + 195, 193, 26, t == tab ? C::White : C::Grey, tabs[t], CENTER );
+		float w = u.Width( 26, tabs[t], DISPLAY ) + 60;
+		if ( t == tab ) u.RoundV( tx, 160, w, 54, 27, C::Accent, C::Accent2 );
+		else u.Round( tx, 160, w, 54, 27, Col( 1, 1, 1, 0.07f ) );
+		u.Text( tx + w / 2, 199, 26, t == tab ? Col( 0.1f, 0.05f, 0 ) : C::Grey, tabs[t], CENTER, DISPLAY, false );
+		tx += w + 14;
 	}
-	u.Text( 130, 193, 24, C::Dim, "L1", RIGHT );
-	u.Text( 1810, 193, 24, C::Dim, "R1" );
+	u.Button( BTN_R1, tx + 30, 186, 30 );
+
 	int n = tab == 0 ? CHARACTER_COUNT : tab == 1 ? CHAIR_COUNT : tab == 2 ? GOALFX_COUNT : TRAIL_COUNT;
+	const char *selName = "", *selDesc = "";
+	int selPrice = 0;
+	bool selOwned = false, selEquipped = false;
 	for ( int i = 0; i < n; i++ )
 	{
 		const char *id, *name, *desc = "";
 		int price;
-		Col sw( 1, 1, 1 );
 		bool owned, equipped;
-		if ( tab == 0 ) { id = CHARACTERS[i].id; name = CHARACTERS[i].name; price = CHARACTERS[i].price; owned = g_profile.OwnsChar( id ); equipped = g_profile.character == id; desc = "Personaje con animaciones"; }
-		else if ( tab == 1 ) { id = CHAIRS[i].id; name = CHAIRS[i].name; price = CHAIRS[i].price; owned = g_profile.Owns( g_profile.ownedChairs, id, price ); equipped = g_profile.chair == id; desc = CHAIRS[i].desc; sw = Hex( CHAIRS[i].frame ); }
-		else if ( tab == 2 ) { id = GOALFX[i].id; name = GOALFX[i].name; price = GOALFX[i].price; owned = g_profile.Owns( g_profile.ownedFx, id, price ); equipped = g_profile.fx == id; desc = GOALFX[i].desc; sw = Hex( GOALFX[i].color ); }
-		else { id = TRAILS[i].id; name = TRAILS[i].name; price = TRAILS[i].price; owned = g_profile.Owns( g_profile.ownedTrails, id, price ); equipped = g_profile.trail == id; desc = TRAILS[i].desc; sw = Hex( TRAILS[i].color ); }
-		float y = 250 + i * 104;
-		Row( 160, y, 1600, 92, sel == i );
-		u.Rect( 190, y + 18, 56, 56, sw );
-		u.Text( 280, y + 46, 32, C::White, name );
-		u.Text( 280, y + 78, 20, C::Grey, desc );
-		char m[32];
-		Money( m, sizeof( m ), price );
-		if ( equipped ) u.Text( 1720, y + 58, 28, C::Green, "✓ EQUIPADO", RIGHT );
-		else if ( owned ) u.Text( 1720, y + 58, 28, C::White, "TUYO · ✕ equipar", RIGHT );
-		else u.Textf( 1720, y + 58, 30, g_profile.coins >= price ? C::Accent : C::Circle, RIGHT, "$ %s", m );
+		if ( tab == 0 ) { id = CHARACTERS[i].id; name = CHARACTERS[i].name; price = CHARACTERS[i].price; owned = g_profile.OwnsChar( id ); equipped = g_profile.character == id; desc = "Personaje con animaciones de celebración"; }
+		else if ( tab == 1 ) { id = CHAIRS[i].id; name = CHAIRS[i].name; price = CHAIRS[i].price; owned = g_profile.Owns( g_profile.ownedChairs, id, price ); equipped = g_profile.chair == id; desc = CHAIRS[i].desc; }
+		else if ( tab == 2 ) { id = GOALFX[i].id; name = GOALFX[i].name; price = GOALFX[i].price; owned = g_profile.Owns( g_profile.ownedFx, id, price ); equipped = g_profile.fx == id; desc = GOALFX[i].desc; }
+		else { id = TRAILS[i].id; name = TRAILS[i].name; price = TRAILS[i].price; owned = g_profile.Owns( g_profile.ownedTrails, id, price ); equipped = g_profile.trail == id; desc = TRAILS[i].desc; }
+		char right[48];
+		if ( equipped ) snprintf( right, sizeof( right ), "EQUIPADO" );
+		else if ( owned ) snprintf( right, sizeof( right ), "TUYO" );
+		else { char m[24]; Money( m, sizeof( m ), price ); snprintf( right, sizeof( right ), "$ %s", m ); }
+		float y = 250 + i * 92;
+		Tile( 96, y, 700, 78, sel == i, name, right, true, 30 );
+		if ( sel == i ) { selName = name; selDesc = desc; selPrice = price; selOwned = owned; selEquipped = equipped; }
 	}
-	Prompts( "L1 / R1 Categoría     ✕ Comprar / Equipar     ○ Volver" );
+	// preview stage
+	float px = 860, py = 240, pw = 980, ph = 700;
+	Panel( px, py, pw, ph, 24 );
+	u.RoundV( px + 14, py + 14, pw - 28, 500, 18, Col( 0.22f, 0.27f, 0.4f, 0.55f ), Col( 0.04f, 0.05f, 0.09f, 0.1f ) );
+	Preview3D( previewTex, px + 14, py + 4, pw - 28, 520 );
+	u.Text( px + 50, py + 590, 54, C::White, selName, LEFT, DISPLAY );
+	u.Text( px + 52, py + 630, 22, C::Grey, selDesc );
+	char m[24];
+	Money( m, sizeof( m ), selPrice );
+	if ( selEquipped ) Chip( px + pw - 50, py + 548, "✓ EQUIPADO", C::Green.Alpha( 0.2f ), C::Green, RIGHT, 22 );
+	else if ( selOwned ) Chip( px + pw - 50, py + 548, "LO TIENES", Col( 1, 1, 1, 0.1f ), C::White, RIGHT, 22 );
+	else
+	{
+		bool can = g_profile.coins >= selPrice;
+		float w = u.Width( 40, m, DISPLAY ) + 100;
+		u.Round( px + pw - 50 - w, py + 545, w, 70, 35, can ? Col( 1, 0.75f, 0.1f, 0.15f ) : Col( 1, 0.3f, 0.3f, 0.15f ) );
+		CoinIcon( px + pw - 50 - w + 38, py + 580, 20 );
+		u.Text( px + pw - 74, py + 596, 40, can ? C::Accent : C::Circle, m, RIGHT, DISPLAY );
+	}
+	(void)time;
+	static const PadButton pb[3] = { BTN_L1, BTN_CROSS, BTN_CIRCLE };
+	const char *pl[3] = { "Categoría", selOwned ? "Equipar" : "Comprar", "Volver" };
+	Footer( pb, pl, 3 );
 }
 
 void Menu::DrawProfile()
 {
 	UI &u = g_ui;
-	Header( "PERFIL" );
+	u.Rect( 0, 0, 1920, 1080, Col( 0.015f, 0.02f, 0.04f, 0.9f ) );
+	TopBar( "PERFIL" );
 	const Stats &s = g_profile.stats;
-	u.Rect( 120, 160, 800, 820, C::Panel );
-	u.Text( 160, 220, 40, C::White, g_profile.userName.c_str() );
+	Panel( 96, 170, 820, 780, 22 );
+	u.Text( 140, 270, 76, C::White, g_profile.userName.c_str(), LEFT, DISPLAY );
 	int li = g_profile.LeagueIndex();
-	u.Textf( 160, 270, 28, C::Accent, LEFT, "Liga %s · %d LP", LEAGUES[li].name, g_profile.lp );
+	u.Circle( 182, 360, 44, C::Cyan.Alpha( 0.2f ) );
+	u.Circle( 182, 360, 34, C::Cyan );
+	u.Text( 182, 374, 34, Col( 0.02f, 0.1f, 0.15f ), "★", CENTER, BODY, false );
+	u.Textf( 250, 352, 34, C::White, LEFT, DISPLAY, "LIGA %s", LEAGUES[li].name );
 	if ( li + 1 < LEAGUE_COUNT )
 	{
 		float t = (float)( g_profile.lp - LEAGUES[li].min ) / ( LEAGUES[li + 1].min - LEAGUES[li].min );
-		Bar( 160, 290, 720, 16, t, C::Accent );
-		u.Textf( 880, 330, 18, C::Grey, RIGHT, "Siguiente: %s (%d LP)", LEAGUES[li + 1].name, LEAGUES[li + 1].min );
+		ProgressBar( 250, 370, 620, 14, t, C::Cyan, Col( 0.2f, 0.5f, 1.0f ) );
+		u.Textf( 870, 408, 16, C::Grey, RIGHT, BODY, "%d LP · siguiente: %s (%d)", g_profile.lp, LEAGUES[li + 1].name, LEAGUES[li + 1].min );
 	}
-	const char *names[] = { "Partidos", "Victorias", "Empates", "Derrotas", "Goles o puntos", "Pases", "Robos", "Rivales tumbados", "Tiros especiales", "Torneos ganados" };
+	const char *names[] = { "PARTIDOS", "VICTORIAS", "EMPATES", "DERROTAS", "GOLES", "PASES", "ROBOS", "TUMBADOS", "TIROS ESP.", "TORNEOS" };
 	int vals[] = { s.matches, s.wins, s.ties, s.losses, s.goals, s.passes, s.steals, s.knocks, s.specials, s.tours };
 	for ( int i = 0; i < 10; i++ )
 	{
-		float y = 390 + i * 46;
-		u.Text( 160, y, 26, C::Grey, names[i] );
-		u.Textf( 880, y, 26, C::White, RIGHT, "%d", vals[i] );
+		float x = 140 + ( i % 5 ) * 150, y = 460 + ( i / 5 ) * 150;
+		u.Round( x, y, 136, 130, 14, Col( 1, 1, 1, 0.05f ) );
+		u.Textf( x + 68, y + 72, 46, C::White, CENTER, DISPLAY, "%d", vals[i] );
+		u.Text( x + 68, y + 108, 13, C::Grey, names[i], CENTER );
 	}
-	u.Text( 160, 880, 22, C::Grey, "Victorias por deporte:" );
-	char line[256] = "";
+	u.Text( 140, 800, 18, C::Accent, "VICTORIAS POR DEPORTE" );
+	float cx = 140;
 	for ( int i = 0; i < SPORT_COUNT; i++ )
-		if ( SPORT_READY[i] ) { char b[48]; snprintf( b, sizeof( b ), "%s %d   ", SPORT_NAMES[i], s.sportWins[i] ); strncat( line, b, sizeof( line ) - strlen( line ) - 1 ); }
-	u.Text( 160, 920, 24, C::White, line );
+	{
+		if ( !SPORT_READY[i] ) continue;
+		char b[48];
+		snprintf( b, sizeof( b ), "%s  %d", SPORT_NAMES[i], s.sportWins[i] );
+		float w = u.Width( 16, b ) + 30;
+		if ( cx + w > 880 ) break;
+		Chip( cx, 820 + ( cx > 2000 ? 40 : 0 ), b, Col( 1, 1, 1, 0.08f ), C::White, LEFT, 16 );
+		cx += w + 10;
+	}
 
-	u.Rect( 980, 160, 820, 820, C::Panel );
-	u.Textf( 1020, 220, 34, C::White, LEFT, "Logros (%d/%d)", (int)g_profile.achieved.size(), ACHIEVEMENT_COUNT );
+	Panel( 960, 170, 860, 780, 22 );
+	u.Textf( 1000, 240, 42, C::White, LEFT, DISPLAY, "LOGROS  %d/%d", (int)g_profile.achieved.size(), ACHIEVEMENT_COUNT );
 	for ( int k = 0; k < 8 && scroll + k < ACHIEVEMENT_COUNT; k++ )
 	{
 		const Achievement &a = ACHIEVEMENTS[scroll + k];
 		bool got = false;
 		for ( auto &x : g_profile.achieved ) if ( x == a.id ) got = true;
-		float y = 250 + k * 88;
-		u.Rect( 1010, y, 760, 78, got ? Col( 0.1f, 0.25f, 0.14f, 0.9f ) : Col( 0, 0, 0, 0.3f ) );
-		u.Textf( 1035, y + 36, 26, got ? C::Green : C::Grey, LEFT, "%s %s", got ? "★" : "☆", a.name );
-		u.Text( 1035, y + 66, 18, C::Grey, a.desc );
-		u.Textf( 1750, y + 50, 22, C::Accent, RIGHT, "+%d", a.reward );
+		float y = 270 + k * 82;
+		u.Round( 1000, y, 780, 72, 14, got ? Col( 1, 0.75f, 0.1f, 0.12f ) : Col( 1, 1, 1, 0.04f ) );
+		u.Circle( 1040, y + 36, 22, got ? C::Accent : Col( 1, 1, 1, 0.1f ) );
+		u.Text( 1040, y + 46, 22, got ? Col( 0.3f, 0.15f, 0 ) : C::Dim, "★", CENTER, BODY, false );
+		u.Text( 1080, y + 34, 22, got ? C::White : C::Grey, a.name );
+		u.Text( 1080, y + 60, 15, C::Dim, a.desc );
+		u.Textf( 1760, y + 46, 24, got ? C::Accent : C::Dim, RIGHT, DISPLAY, "+%d", a.reward );
 	}
-	Prompts( "↑↓ Ver logros     ○ Volver" );
+	static const PadButton pb[2] = { BTN_DPAD, BTN_CIRCLE };
+	static const char *pl[2] = { "Ver logros", "Volver" };
+	Footer( pb, pl, 2 );
 }
 
-void Menu::DrawSettings()
+static void Toggle( float x, float y, bool on )
+{
+	g_ui.Round( x, y, 88, 44, 22, on ? C::Green.Alpha( 0.85f ) : Col( 1, 1, 1, 0.15f ) );
+	g_ui.Circle( on ? x + 66 : x + 22, y + 22, 18, C::White );
+}
+
+void Menu::DrawSettings( bool inMatch )
 {
 	UI &u = g_ui;
-	Header( "AJUSTES" );
+	u.Rect( 0, 0, 1920, 1080, Col( 0.015f, 0.02f, 0.04f, inMatch ? 0.8f : 0.88f ) );
+	TopBar( "AJUSTES" );
 	const Settings &st = g_profile.settings;
-	const char *labels[6] = { "Vibración del control", "Invertir cámara (horizontal)", "Invertir cámara (vertical)", "Velocidad de cámara", "Eventos de oficina", "Nombres sobre los jugadores" };
-	char vals[6][32];
-	snprintf( vals[0], 32, "%s", st.vibration ? "Sí" : "No" );
-	snprintf( vals[1], 32, "%s", st.invertX ? "Sí" : "No" );
-	snprintf( vals[2], 32, "%s", st.invertY ? "Sí" : "No" );
-	snprintf( vals[3], 32, "%d", st.camSpeed );
-	snprintf( vals[4], 32, "%s", st.events ? "Sí" : "No" );
-	snprintf( vals[5], 32, "%s", st.names ? "Sí" : "No" );
+	const char *labels[6] = { "VIBRACIÓN DEL CONTROL", "INVERTIR CÁMARA HORIZONTAL", "INVERTIR CÁMARA VERTICAL", "VELOCIDAD DE CÁMARA", "EVENTOS DE OFICINA", "NOMBRES SOBRE LOS JUGADORES" };
+	const char *descs[6] = { "El control vibra con los goles, tiros y choques", "Mover el joystick derecho al revés (izquierda/derecha)",
+							 "Mover el joystick derecho al revés (arriba/abajo)", "Qué tan rápido gira la cámara", "Apagones, café derramado, viento y más durante el partido",
+							 "Muestra el nombre de cada jugador encima de su silla" };
+	bool vals[6] = { st.vibration, st.invertX, st.invertY, false, st.events, st.names };
 	for ( int i = 0; i < 6; i++ )
 	{
-		float y = 200 + i * 100;
-		Row( 360, y, 1200, 84, sel == i );
-		u.Text( 400, y + 54, 32, C::White, labels[i] );
+		float y = 200 + i * 104;
+		bool s = sel == i;
+		u.Round( 300, y, 1320, 90, 18, s ? Col( 1, 0.75f, 0.15f, 0.14f ) : Col( 0.04f, 0.05f, 0.08f, 0.8f ) );
+		if ( s ) u.RoundFrame( 300, y, 1320, 90, 18, 2, C::Accent.Alpha( 0.8f ) );
+		u.Text( 340, y + 46, 30, C::White, labels[i], LEFT, DISPLAY );
+		u.Text( 340, y + 74, 16, C::Grey, descs[i] );
 		if ( i == 3 )
-		{
-			for ( int k = 0; k < 5; k++ ) u.Rect( 1260 + k * 52, y + 28, 40, 28, k < st.camSpeed ? C::Accent : Col( 0, 0, 0, 0.5f ) );
-		}
-		else u.Textf( 1380, y + 54, 32, C::Accent, CENTER, "‹  %s  ›", vals[i] );
+			for ( int k = 0; k < 5; k++ ) u.Round( 1370 + k * 44, y + 30, 36, 30, 8, k < st.camSpeed ? C::Accent : Col( 1, 1, 1, 0.12f ) );
+		else Toggle( 1490, y + 23, vals[i] );
 	}
-	Prompts( "←→ Cambiar     ○ Guardar y volver" );
+	static const PadButton pb[2] = { BTN_DPAD, BTN_CIRCLE };
+	static const char *pl[2] = { "Cambiar", "Guardar y volver" };
+	Footer( pb, pl, 2 );
+}
+
+static void ControlsList( float x, float y, float rowH, float size )
+{
+	UI &u = g_ui;
+	struct { PadButton b; const char *a; } rows[] = {
+		{ BTN_LSTICK, "Mover tu silla" }, { BTN_RSTICK, "Cámara" },
+		{ BTN_SQUARE, "Tirar · lanzar · empujón (mantén: tiro especial)" }, { BTN_CROSS, "Pasar · colocar" },
+		{ BTN_TRIANGLE, "Globo · pase alto" }, { BTN_R2, "Impulso" }, { BTN_L2, "Turbo" }, { BTN_R1, "Imán" },
+		{ BTN_L1, "Caos" }, { BTN_CIRCLE, "Cambiar de jugador" }, { BTN_OPTIONS, "Pausa" } };
+	for ( int i = 0; i < 11; i++ )
+	{
+		float yy = y + i * rowH;
+		u.Button( rows[i].b, x + 60, yy, size );
+		u.Text( x + 60 + u.ButtonWidth( BTN_OPTIONS, size ) / 2 + 24, yy + size * 0.32f, size * 0.78f, C::White, rows[i].a );
+	}
 }
 
 void Menu::DrawControls()
 {
 	UI &u = g_ui;
-	Header( "CONTROLES" );
-	struct { const char *b; Col c; const char *a; } rows[] = {
-		{ "Joystick izq.", C::White, "Mover tu silla" }, { "Joystick der.", C::White, "Cámara" },
-		{ "□", C::Square, "Tirar / lanzar / rematar (mantén: tiro especial)" }, { "✕", C::Cross, "Pasar / colocar" },
-		{ "△", C::Triangle, "Globo / pase alto" }, { "R2", C::White, "Impulso (5 s)" },
-		{ "L2", C::White, "Turbo" }, { "R1", C::White, "Imán (el balón se pega)" }, { "L1", C::White, "Caos (tumba a los rivales cercanos)" },
-		{ "○", C::Circle, "Cambiar al compañero más cerca del balón" }, { "OPTIONS", C::White, "Pausa y ajustes" } };
-	for ( int i = 0; i < 11; i++ )
-	{
-		float y = 200 + i * 72;
-		u.Rect( 300, y, 1320, 62, C::Panel );
-		u.Text( 640, y + 42, 28, rows[i].c, rows[i].b, RIGHT );
-		u.Text( 690, y + 42, 28, C::White, rows[i].a );
-	}
-	Prompts( "○ Volver" );
+	u.Rect( 0, 0, 1920, 1080, Col( 0.015f, 0.02f, 0.04f, 0.88f ) );
+	TopBar( "CONTROLES" );
+	Panel( 460, 170, 1000, 780, 22 );
+	ControlsList( 520, 250, 64, 34 );
+	static const PadButton pb[1] = { BTN_CIRCLE };
+	static const char *pl[1] = { "Volver" };
+	Footer( pb, pl, 1 );
 }
 
 void Menu::DrawPause()
 {
 	UI &u = g_ui;
-	u.Rect( 0, 0, 1920, 1080, Col( 0, 0, 0, 0.55f ) );
-	u.Rect( 660, 240, 600, 600, C::PanelLight );
-	u.Rect( 660, 240, 600, 6, C::Accent );
-	u.Text( 960, 320, 52, C::White, "PAUSA", CENTER );
-	static const char *items[5] = { "CONTINUAR", "REINICIAR PARTIDO", "AJUSTES", "CONTROLES", "SALIR AL MENÚ" };
-	for ( int i = 0; i < 5; i++ )
+	u.Rect( 0, 0, 1920, 1080, Col( 0.01f, 0.012f, 0.025f, 0.6f ) );
+	u.RectH( 0, 0, 760, 1080, Col( 0.02f, 0.025f, 0.05f, 0.95f ), Col( 0.02f, 0.025f, 0.05f, 0.75f ) );
+	u.Rect( 760, 0, 3, 1080, C::Accent.Alpha( 0.6f ) );
+	u.Text( 100, 190, 110, C::White, "PAUSA", LEFT, DISPLAY );
+	if ( pauseGame )
 	{
-		float y = 370 + i * 88;
-		Row( 690, y, 540, 74, sel == i );
-		u.Text( 960, y + 48, 28, sel == i ? C::White : C::Grey, items[i], CENTER );
+		const Game &g = *pauseGame;
+		u.Round( 100, 230, 560, 70, 16, Col( 1, 1, 1, 0.06f ) );
+		u.Round( 100, 230, 150, 70, 16, Col( 0.85f, 0.15f, 0.12f, 0.9f ) );
+		u.Round( 510, 230, 150, 70, 16, Col( 0.15f, 0.35f, 0.95f, 0.9f ) );
+		u.Textf( 175, 283, 40, C::White, CENTER, DISPLAY, "%d", g.score[0] );
+		u.Textf( 585, 283, 40, C::White, CENTER, DISPLAY, "%d", g.score[1] );
+		int s = (int)ceilf( g.clock );
+		if ( g.cfg.rules == RULES_POINTS ) u.Textf( 380, 280, 30, C::White, CENTER, DISPLAY, "A %d", g.Target() );
+		else u.Textf( 380, 280, 36, C::White, CENTER, DISPLAY, "%d:%02d", s / 60, s % 60 );
+		u.Textf( 100, 335, 18, C::Grey, LEFT, BODY, "%s · %s · %s", SPORT_NAMES[g.cfg.sport], RULES_NAMES[g.cfg.rules], ARENA_NAMES[g.cfg.arena < 0 ? 0 : g.cfg.arena] );
 	}
-	Prompts( "✕ Seleccionar     OPTIONS / ○ Continuar" );
+	static const char *items[5] = { "CONTINUAR", "REINICIAR PARTIDO", "AJUSTES", "CONTROLES", "SALIR AL MENÚ" };
+	for ( int i = 0; i < 5; i++ ) Tile( 100, 400 + i * 86, 560, 70, sel == i, items[i], nullptr, true, 32 );
+	Panel( 900, 170, 900, 760, 22 );
+	u.Text( 950, 240, 40, C::White, "CONTROLES", LEFT, DISPLAY );
+	ControlsList( 960, 300, 56, 30 );
+	static const PadButton pb[2] = { BTN_CROSS, BTN_OPTIONS };
+	static const char *pl[2] = { "Seleccionar", "Continuar" };
+	Footer( pb, pl, 2 );
 }
 
 void Menu::DrawConfirm()
 {
 	UI &u = g_ui;
 	u.Rect( 0, 0, 1920, 1080, Col( 0, 0, 0, 0.5f ) );
-	u.Rect( 610, 400, 700, 280, C::PanelLight );
-	u.Text( 960, 480, 36, C::White, "¿Salir del partido?", CENTER );
-	u.Text( 960, 525, 22, C::Grey, "No se guardan billetes de este partido", CENTER );
-	Row( 680, 570, 260, 70, sel == 0 );
-	Row( 980, 570, 260, 70, sel == 1 );
-	u.Text( 810, 616, 30, C::White, "SALIR", CENTER );
-	u.Text( 1110, 616, 30, C::White, "SEGUIR", CENTER );
+	Panel( 560, 380, 800, 320, 24 );
+	u.Text( 960, 480, 48, C::White, "¿SALIR DEL PARTIDO?", CENTER, DISPLAY );
+	u.Text( 960, 520, 20, C::Grey, "No se guardan billetes ni estadísticas de este partido", CENTER );
+	const char *opts[2] = { "SALIR", "SEGUIR JUGANDO" };
+	for ( int k = 0; k < 2; k++ )
+	{
+		float x = 620 + k * 350, y = 580, w = 330, h = 74;
+		if ( sel == k ) u.RoundV( x, y, w, h, 37, C::Accent, C::Accent2 ); else u.Round( x, y, w, h, 37, Col( 1, 1, 1, 0.08f ) );
+		u.Text( x + w / 2, y + 50, 30, sel == k ? Col( 0.1f, 0.05f, 0 ) : C::White, opts[k], CENTER, DISPLAY, false );
+	}
 }
 
 void Menu::DrawResults()
 {
 	UI &u = g_ui;
-	u.Rect( 0, 0, 1920, 1080, Col( 0, 0, 0, 0.6f ) );
+	u.Rect( 0, 0, 1920, 1080, Col( 0.01f, 0.012f, 0.025f, 0.72f ) );
 	bool win = res.winner == res.myTeam, tie = res.winner < 0;
-	const char *title = win ? "¡GANASTE!" : tie ? "EMPATE" : "PERDISTE";
+	const char *title = win ? "VICTORIA" : tie ? "EMPATE" : "DERROTA";
 	Col tc = win ? C::Accent : tie ? C::Grey : C::Circle;
-	u.Text( 960, 170, 96, tc, title, CENTER );
-	u.Textf( 960, 250, 34, C::White, CENTER, "%s  %d  -  %d  %s%s", TEAM_NAMES[0], res.score[0], res.score[1], TEAM_NAMES[1], res.golden ? "  (gol de oro)" : "" );
-	u.Textf( 960, 295, 24, C::Grey, CENTER, "%s · Tu equipo: %s", SPORT_NAMES[res.sport], TEAM_NAMES[res.myTeam] );
+	float e = Clampf( anim / 0.5f, 0, 1 );
+	u.RectH( 960 - 900 * e, 100, 900 * e, 160, tc.Alpha( 0.0f ), tc.Alpha( 0.22f ) );
+	u.RectH( 960, 100, 900 * e, 160, tc.Alpha( 0.22f ), tc.Alpha( 0.0f ) );
+	u.Rect( 960 - 700 * e, 258, 1400 * e, 4, tc.Alpha( 0.8f ) );
+	u.Text( 960, 230, 170, C::White, title, CENTER, DISPLAY );
+	// score line
+	float sy = 290;
+	u.Round( 610, sy, 700, 96, 20, Col( 0, 0, 0, 0.5f ) );
+	u.Round( 610, sy, 240, 96, 20, Col( 0.85f, 0.15f, 0.12f, 0.95f ) );
+	u.Round( 1070, sy, 240, 96, 20, Col( 0.15f, 0.35f, 0.95f, 0.95f ) );
+	u.Text( 730, sy + 62, 30, C::White, "ROJO", CENTER, DISPLAY );
+	u.Text( 1190, sy + 62, 30, C::White, "AZUL", CENTER, DISPLAY );
+	u.Textf( 960, sy + 74, 64, C::White, CENTER, DISPLAY, "%d - %d", res.score[0], res.score[1] );
+	u.Textf( 960, sy + 130, 20, C::Grey, CENTER, BODY, "%s%s · Jugaste en el equipo %s", SPORT_NAMES[res.sport], res.golden ? " · gol de oro" : "", res.myTeam == 0 ? "rojo" : "azul" );
 
-	u.Rect( 260, 340, 680, 560, C::Panel );
-	u.Text( 300, 395, 32, C::White, "Tu partido" );
+	// your match
+	Panel( 120, 470, 540, 450, 22 );
+	u.Text( 160, 535, 36, C::White, "TU PARTIDO", LEFT, DISPLAY );
 	const char *names[] = { "Goles", "Pases", "Robos", "Rivales tumbados", "Tiros especiales" };
 	int vals[] = { res.me.goals, res.me.passes, res.me.steals, res.me.knocks, res.me.specials };
 	for ( int i = 0; i < 5; i++ )
 	{
-		u.Text( 300, 450 + i * 48, 26, C::Grey, names[i] );
-		u.Textf( 900, 450 + i * 48, 26, C::White, RIGHT, "%d", vals[i] );
+		float y = 590 + i * 60;
+		u.Text( 160, y, 22, C::Grey, names[i] );
+		u.Textf( 620, y + 2, 30, C::White, RIGHT, DISPLAY, "%d", vals[i] );
+		ProgressBar( 160, y + 14, 460, 6, vals[i] / 5.0f, C::Cyan, Col( 0.2f, 0.5f, 1.0f ) );
 	}
+	// MVP
+	Panel( 700, 470, 520, 450, 22 );
+	u.Text( 960, 535, 36, C::Accent, "JUGADOR DEL PARTIDO", CENTER, DISPLAY );
+	u.Circle( 960, 660, 80, C::Accent.Alpha( 0.15f ) );
+	u.Circle( 960, 660, 62, C::Accent );
+	u.Text( 960, 686, 64, Col( 0.35f, 0.2f, 0 ), "★", CENTER, BODY, false );
+	u.Text( 960, 800, 46, C::White, res.mvp, CENTER, DISPLAY );
+	u.Textf( 960, 840, 20, C::Grey, CENTER, BODY, res.mvpIsMe ? "¡Eres tú! · %d goles" : "%d goles", res.mvpGoals );
 	if ( tour.on )
 	{
-		u.Textf( 300, 730, 26, C::Accent, LEFT, "Torneo · partido %d de 3", tour.round + 1 );
-		u.Textf( 300, 770, 24, C::White, LEFT, "Puntos: tú %d · rival %d", tour.pts[0], tour.pts[1] );
-		for ( size_t i = 0; i < tour.log.size(); i++ ) u.Text( 300, 810 + i * 32, 22, C::Grey, tour.log[i].c_str() );
+		u.Textf( 960, 880, 18, C::Cyan, CENTER, BODY, "Torneo · partido %d de 3 · puntos: tú %d · rival %d", tour.round + 1, tour.pts[0], tour.pts[1] );
 	}
-
-	u.Rect( 980, 340, 680, 560, C::Panel );
+	// rewards
+	Panel( 1260, 470, 540, 450, 22 );
+	u.Text( 1300, 535, 36, C::White, "RECOMPENSAS", LEFT, DISPLAY );
 	char m[32];
 	Money( m, sizeof( m ), res.reward.coins + res.storyReward );
-	u.Textf( 1020, 410, 52, C::Accent, LEFT, "+%s billetes", m );
-	float y = 470;
-	u.Textf( 1020, y, 24, C::Grey, LEFT, "Resultado: +%d · Juego: +%d", res.reward.base, res.reward.bonus );
-	y += 40;
-	if ( res.storyReward ) { u.Textf( 1020, y, 24, C::Green, LEFT, "Nivel de historia superado: +%d", res.storyReward ); y += 36; }
-	if ( res.reward.promoted >= 0 ) { u.Textf( 1020, y, 26, C::Accent, LEFT, "¡Ascendiste a %s! (+%d)", LEAGUES[res.reward.promoted].name, 300 * res.reward.promoted ); y += 38; }
-	if ( res.reward.demoted >= 0 ) { u.Textf( 1020, y, 24, C::Circle, LEFT, "Bajaste a %s", LEAGUES[res.reward.demoted].name ); y += 36; }
-	u.Textf( 1020, y, 22, C::Grey, LEFT, "Liga %s · %d LP", LEAGUES[res.reward.league].name, res.reward.lp );
-	y += 44;
-	for ( auto &a : res.reward.unlocked ) { u.Textf( 1020, y, 24, C::Green, LEFT, "★ Logro: %s", a.c_str() ); y += 34; }
-	for ( auto &c : res.reward.challenges ) { u.Textf( 1020, y, 22, C::Triangle, LEFT, "✓ Reto: %s", c.c_str() ); y += 32; }
+	CoinIcon( 1326, 600, 26 );
+	u.Textf( 1366, 622, 60, C::Accent, LEFT, DISPLAY, "+%s", m );
+	float y = 680;
+	u.Textf( 1300, y, 18, C::Grey, LEFT, BODY, "Resultado +%d · Juego +%d", res.reward.base, res.reward.bonus );
+	y += 34;
+	if ( res.storyReward ) { u.Textf( 1300, y, 18, C::Green, LEFT, BODY, "Nivel de historia superado +%d", res.storyReward ); y += 30; }
+	if ( res.reward.promoted >= 0 ) { u.Textf( 1300, y, 20, C::Cyan, LEFT, BODY, "¡Ascendiste a %s!", LEAGUES[res.reward.promoted].name ); y += 32; }
+	if ( res.reward.demoted >= 0 ) { u.Textf( 1300, y, 18, C::Circle, LEFT, BODY, "Bajaste a %s", LEAGUES[res.reward.demoted].name ); y += 30; }
+	for ( auto &a : res.reward.unlocked ) { if ( y > 880 ) break; u.Textf( 1300, y, 18, C::Accent, LEFT, BODY, "★ Logro: %s", a.c_str() ); y += 28; }
+	for ( auto &c : res.reward.challenges ) { if ( y > 880 ) break; u.Textf( 1300, y, 18, C::Triangle, LEFT, BODY, "✓ Reto: %s", c.c_str() ); y += 28; }
+	u.Textf( 1760, 900, 16, C::Dim, RIGHT, BODY, "Liga %s · %d LP", LEAGUES[res.reward.league].name, res.reward.lp );
+
 	if ( res.tourFinished )
 	{
-		u.Text( 960, 960, 40, res.tourWon ? C::Accent : C::Grey, res.tourWon ? "¡CAMPEÓN DE LA OFICINA! +400" : "Torneo terminado", CENTER );
-		Prompts( "✕ Menú" );
+		u.Text( 960, 990, 44, res.tourWon ? C::Accent : C::Grey, res.tourWon ? "¡CAMPEÓN DE LA OFICINA!" : "TORNEO TERMINADO", CENTER, DISPLAY );
+		static const PadButton pb[1] = { BTN_CROSS };
+		static const char *pl[1] = { "Menú" };
+		Footer( pb, pl, 1 );
 	}
-	else if ( tour.on ) Prompts( "✕ Siguiente partido     ○ Salir del torneo" );
-	else if ( storyLevel >= 0 && win ) Prompts( "✕ Siguiente nivel / repetir     ○ Volver a la historia" );
-	else Prompts( "✕ Revancha     ○ Menú" );
+	else
+	{
+		static const PadButton pb[2] = { BTN_CROSS, BTN_CIRCLE };
+		const char *pl[2] = { tour.on ? "Siguiente partido" : ( storyLevel >= 0 && win ? "Siguiente nivel" : "Revancha" ), tour.on ? "Salir del torneo" : "Menú" };
+		Footer( pb, pl, 2 );
+	}
 }
 
 // ---------------------------------------------------------------- HUD
@@ -830,6 +1126,8 @@ static bool Project( const Mat4 &vp, const Vec3 &p, float &sx, float &sy )
 void Menu::DrawHud( const Game &g, const Mat4 &vp, const char *const *names, float time )
 {
 	UI &u = g_ui;
+	static const Col TC[2] = { Col( 0.9f, 0.16f, 0.13f ), Col( 0.16f, 0.4f, 1.0f ) };
+	static const Col TC2[2] = { Col( 0.6f, 0.06f, 0.06f ), Col( 0.06f, 0.18f, 0.6f ) };
 	// name tags
 	if ( g_profile.settings.names )
 		for ( int i = 0; i < PLAYER_COUNT; i++ )
@@ -840,95 +1138,141 @@ void Menu::DrawHud( const Game &g, const Mat4 &vp, const char *const *names, flo
 			if ( !Project( vp, pl.pos + Vec3( 0, 1.95f, 0 ), sx, sy ) ) continue;
 			bool me = i == g.human;
 			const char *n = me ? "TÚ" : names[i];
-			float w = u.Width( 18, n ) + 20;
-			u.Rect( sx - w / 2, sy - 24, w, 30, Col( 0, 0, 0, 0.5f ) );
-			u.Rect( sx - w / 2, sy + 4, w, 3, TEAM_COL[pl.team] );
-			u.Text( sx, sy - 2, 18, me ? C::Accent : C::White, n, CENTER );
-			if ( pl.stab < MAX_STAB - 1 ) Bar( sx - w / 2, sy + 9, w, 5, pl.stab / MAX_STAB, Col( 1.0f, 0.6f, 0.2f ) );
+			float w = u.Width( 15, n ) + 26;
+			u.Round( sx - w / 2, sy - 26, w, 30, 15, Col( 0.03f, 0.04f, 0.07f, 0.75f ) );
+			u.Round( sx - w / 2, sy - 26, 8, 30, 4, TC[pl.team] );
+			u.Text( sx + 3, sy - 5, 15, me ? C::Accent : C::White, n, CENTER, BODY, false );
+			if ( pl.stab < MAX_STAB - 1 ) ProgressBar( sx - w / 2 + 6, sy + 8, w - 12, 5, pl.stab / MAX_STAB, Col( 1, 0.7f, 0.2f ), Col( 1, 0.35f, 0.1f ) );
+			if ( me ) { u.Poly( sx - 9, sy + 8, sx + 9, sy + 8, sx, sy + 20, sx, sy + 20, C::Accent ); }
 		}
 
-	// scoreboard
-	u.Rect( 660, 18, 600, 92, Col( 0.03f, 0.04f, 0.07f, 0.85f ) );
-	u.Rect( 660, 18, 180, 92, TEAM_COL[0].Alpha( 0.85f ) );
-	u.Rect( 1080, 18, 180, 92, TEAM_COL[1].Alpha( 0.85f ) );
-	u.Text( 750, 60, 22, C::White, TEAM_NAMES[0], CENTER );
-	u.Text( 1170, 60, 22, C::White, TEAM_NAMES[1], CENTER );
-	u.Textf( 750, 100, 34, C::White, CENTER, "%d", g.score[0] );
-	u.Textf( 1170, 100, 34, C::White, CENTER, "%d", g.score[1] );
-	if ( g.cfg.rules == RULES_POINTS ) u.Textf( 960, 82, 40, C::White, CENTER, "A %d", g.target );
-	else if ( g.stage == 2 ) u.Text( 960, 80, 30, C::Accent, "ORO", CENTER );
+	// broadcast scoreboard
+	float cx = 960, top = 24;
+	u.Shadow( cx - 330, top, 660, 74, 16, 0.5f );
+	u.SlantH( cx - 340, top, 230, 74, -18, TC2[0], TC[0] );
+	u.SlantH( cx + 110, top, 230, 74, 18, TC[1], TC2[1] );
+	u.Rect( cx - 110, top, 220, 74, Col( 0.03f, 0.035f, 0.06f, 0.95f ) );
+	u.Text( cx - 290, top + 50, 30, C::White, "ROJO", LEFT, DISPLAY );
+	u.Text( cx + 290, top + 50, 30, C::White, "AZUL", RIGHT, DISPLAY );
+	u.Textf( cx - 140, top + 58, 50, C::White, CENTER, DISPLAY, "%d", g.score[0] );
+	u.Textf( cx + 140, top + 58, 50, C::White, CENTER, DISPLAY, "%d", g.score[1] );
+	if ( g.cfg.rules == RULES_POINTS ) u.Textf( cx, top + 52, 34, C::White, CENTER, DISPLAY, "A %d", g.Target() );
+	else if ( g.stage == 2 ) u.Text( cx, top + 52, 30, C::Accent, "ORO", CENTER, DISPLAY );
 	else
 	{
 		int s = (int)ceilf( g.clock );
-		u.Textf( 960, 82, 44, g.clock < 10.5f ? C::Circle : C::White, CENTER, "%d:%02d", s / 60, s % 60 );
+		u.Textf( cx, top + 54, 40, g.clock < 10.5f ? C::Circle : C::White, CENTER, DISPLAY, "%d:%02d", s / 60, s % 60 );
 	}
-	if ( g.stage > 0 ) u.Text( 960, 145, 24, C::Accent, g.StageLabel(), CENTER );
-	if ( g.event != EV_NONE ) u.Textf( 960, 180, 22, C::Triangle, CENTER, "%s · %s", EVENT_NAMES[g.event], EVENT_SUBS[g.event] );
+	u.Round( cx - 110, top + 80, 220, 30, 15, Col( 0.03f, 0.035f, 0.06f, 0.85f ) );
+	u.Text( cx, top + 101, 14, C::Grey, SPORT_NAMES[g.cfg.sport], CENTER );
+	float infoY = top + 130;
+	if ( g.stage > 0 ) { Chip( cx, infoY, g.StageLabel(), C::Accent, Col( 0.1f, 0.05f, 0 ), CENTER, 16 ); infoY += 42; }
+	if ( g.event != EV_NONE ) { char b[128]; snprintf( b, sizeof( b ), "%s · %s", EVENT_NAMES[g.event], EVENT_SUBS[g.event] ); Chip( cx, infoY, b, Col( 0.1f, 0.45f, 0.4f, 0.9f ), C::White, CENTER, 16 ); infoY += 42; }
+	{
+		char b[96] = "";
+		Col bc = C::White;
+		if ( g.cfg.sport == SPORT_ROYALE && g.human >= 0 )
+		{
+			snprintf( b, sizeof( b ), "ZONA %.0f m  ·  TUS VIDAS: %d", g.zoneR, g.p[g.human].lives + 1 );
+			bc = Len2D( g.p[g.human].pos ) > g.zoneR - 1.0f ? C::Circle : C::White;
+		}
+		if ( g.cfg.sport == SPORT_RACE && g.human >= 0 ) snprintf( b, sizeof( b ), "TUS VUELTAS: %d  ·  SIGUE LOS CONOS", g.p[g.human].laps );
+		if ( g.cfg.sport == SPORT_FLAG && g.human >= 0 )
+		{
+			int me = g.cfg.humanTeam;
+			if ( g.flagCarrier[1 - me] == g.human ) { snprintf( b, sizeof( b ), "¡LLEVA LA BANDERA A TU BASE!" ); bc = C::Accent; }
+			else if ( g.flagCarrier[me] >= 0 ) { snprintf( b, sizeof( b ), "¡TE ROBARON LA BANDERA! DERRIBA AL LADRÓN" ); bc = C::Circle; }
+			else if ( !g.flagHome[me] ) snprintf( b, sizeof( b ), "TU BANDERA ESTÁ EN EL SUELO: TÓCALA PARA DEVOLVERLA" );
+		}
+		if ( g.Dodge() ) snprintf( b, sizeof( b ), "EN PIE  ROJO %d  ·  AZUL %d", g.Alive( 0 ), g.Alive( 1 ) );
+		if ( b[0] ) { Chip( cx, infoY, b, Col( 0.03f, 0.04f, 0.07f, 0.8f ), bc, CENTER, 16 ); infoY += 42; }
+	}
+	if ( g.Volley() )
+	{
+		int t = g.lastHitter >= 0 ? g.p[g.lastHitter].team : -1;
+		char b[64];
+		if ( g.serving ) snprintf( b, sizeof( b ), "SACA EL EQUIPO %s", g.serveTeam == 0 ? "ROJO" : "AZUL" );
+		else if ( t >= 0 ) snprintf( b, sizeof( b ), "TOQUES %s: %d DE 3", t == 0 ? "ROJO" : "AZUL", g.touches[t] );
+		else b[0] = 0;
+		if ( b[0] ) Chip( cx, infoY, b, Col( 0.03f, 0.04f, 0.07f, 0.8f ), t >= 0 && !g.serving ? TC[t] : C::White, CENTER, 16 );
+	}
 
-	// countdown / banners
-	if ( g.phase == PH_COUNTDOWN && g.phaseTimer > 0 && g.cfg.minutes > 0 )
+	// countdown and banners
+	if ( g.phase == PH_COUNTDOWN && g.phaseTimer > 0 )
 	{
 		int n = (int)ceilf( g.phaseTimer );
-		if ( g.phaseTimer > 1.0f && n <= 3 ) u.Textf( 960, 520, 160, C::White, CENTER, "%d", n );
-		else if ( g.phaseTimer <= 1.0f && g.phaseTimer > 0.1f && g.time < 4 ) u.Text( 960, 520, 140, C::Accent, "¡YA!", CENTER );
+		float f = g.phaseTimer - floorf( g.phaseTimer );
+		if ( g.phaseTimer > 1.0f && n <= 3 ) u.Textf( 960, 600, 180 + f * 60, C::White.Alpha( 0.4f + f * 0.6f ), CENTER, DISPLAY, "%d", n );
+		else if ( g.phaseTimer <= 1.0f && g.phaseTimer > 0.1f && g.time < 4 ) u.Text( 960, 600, 170, C::Accent, "¡YA!", CENTER, DISPLAY );
 	}
 	if ( g.bannerT > 0 && g.banner[0] )
 	{
 		float a = Clampf( g.bannerT / 0.4f, 0, 1 );
-		Col c = g.bannerTeam >= 0 ? TEAM_COL[g.bannerTeam] : C::Accent;
-		float w = u.Width( 56, g.banner ) + 120;
-		u.Rect( 960 - w / 2, 360, w, 110, Col( 0.03f, 0.04f, 0.07f, 0.8f * a ) );
-		u.Rect( 960 - w / 2, 360, w, 6, c.Alpha( a ) );
-		u.Text( 960, 438, 56, C::White.Alpha( a ), g.banner, CENTER );
+		float k = Clampf( ( 2.6f - g.bannerT ) * 5, 0, 1 );
+		Col c = g.bannerTeam >= 0 ? TC[g.bannerTeam] : C::Accent;
+		float w = ( u.Width( 70, g.banner, DISPLAY ) + 200 ) * k;
+		u.SlantH( 960 - w / 2, 380, w, 130, 30, c.Alpha( 0.0f ), c.Alpha( 0.95f * a ) );
+		u.SlantH( 960, 380, w / 2, 130, 30, c.Alpha( 0.95f * a ), c.Alpha( 0.0f ) );
+		u.Rect( 960 - w / 2, 506, w, 4, C::White.Alpha( 0.6f * a ) );
+		u.Text( 960, 474, 70, C::White.Alpha( a ), g.banner, CENTER, DISPLAY );
 	}
 
 	if ( g.human < 0 ) return;
 	const Player &me = g.p[g.human];
-	// skills, bottom right
-	struct { const char *btn; const char *name; float t, max; bool active; } sk[4] = {
-		{ "R2", "IMPULSO", me.boostCd, 10.0f * ( g.cfg.rules == RULES_CHAOS ? 0.5f : 1.0f ), me.boostT > 0 },
-		{ "L2", SKILL_NAMES[SK_TURBO], me.cd[SK_TURBO], g.CdMax( SK_TURBO ), me.turboT > 0 },
-		{ "R1", SKILL_NAMES[SK_MAGNET], me.cd[SK_MAGNET], g.CdMax( SK_MAGNET ), me.magnetT > 0 },
-		{ "L1", SKILL_NAMES[SK_CHAOS], me.cd[SK_CHAOS], g.CdMax( SK_CHAOS ), false } };
+	// player card, bottom left
+	u.Shadow( 40, 960, 420, 84, 14, 0.5f );
+	u.RoundV( 40, 960, 420, 84, 16, Col( 0.09f, 0.1f, 0.16f, 0.92f ), Col( 0.03f, 0.04f, 0.07f, 0.92f ) );
+	u.Round( 40, 960, 10, 84, 5, TC[me.team] );
+	u.Text( 72, 1000, 28, C::White, names[g.human], LEFT, DISPLAY );
+	u.Text( 440, 997, 15, C::Grey, me.fallen ? "¡TUMBADO!" : "ESTABILIDAD", RIGHT );
+	ProgressBar( 72, 1014, 368, 12, me.stab / MAX_STAB, me.fallen ? C::Circle : C::Green, me.fallen ? Col( 0.6f, 0.1f, 0.1f ) : Col( 0.1f, 0.6f, 0.3f ) );
+	if ( me.fallen ) u.Text( 960, 700, 50, C::Circle, "¡TE TUMBARON!", CENTER, DISPLAY );
+
+	// skills: circles with cooldown rings, bottom right
+	struct { PadButton btn; const char *name; float t, max; bool active; } sk[4] = {
+		{ BTN_R2, "IMPULSO", me.boostCd, 10.0f * ( g.cfg.rules == RULES_CHAOS ? 0.5f : 1.0f ), me.boostT > 0 },
+		{ BTN_L2, "TURBO", me.cd[SK_TURBO], g.CdMax( SK_TURBO ), me.turboT > 0 },
+		{ BTN_R1, "IMÁN", me.cd[SK_MAGNET], g.CdMax( SK_MAGNET ), me.magnetT > 0 },
+		{ BTN_L1, "CAOS", me.cd[SK_CHAOS], g.CdMax( SK_CHAOS ), false } };
 	for ( int i = 0; i < 4; i++ )
 	{
-		float x = 1180 + i * 175, y = 940;
+		float x = 1260 + i * 150, y = 990;
 		bool ready = sk[i].t <= 0;
-		u.Rect( x, y, 160, 100, sk[i].active ? Col( 0.35f, 0.28f, 0.05f, 0.9f ) : C::Panel );
-		if ( !ready ) u.Rect( x, y + 100 * ( 1 - sk[i].t / sk[i].max ), 160, 100 * ( sk[i].t / sk[i].max ), Col( 0, 0, 0, 0.55f ) );
-		u.Frame( x, y, 160, 100, 2, ready ? C::Accent : C::Dim );
-		u.Text( x + 80, y + 42, 28, C::White, sk[i].btn, CENTER );
-		u.Text( x + 80, y + 82, 20, ready ? C::White : C::Grey, sk[i].name, CENTER );
+		float frac = ready ? 1.0f : 1.0f - sk[i].t / sk[i].max;
+		u.Circle( x, y, 52, Col( 0.03f, 0.04f, 0.07f, 0.85f ) );
+		u.Ring( x, y, 52, 7, 0, 1, Col( 1, 1, 1, 0.1f ) );
+		u.Ring( x, y, 52, 7, 0.75f, 0.75f + frac, sk[i].active ? C::Cyan : ready ? C::Accent : C::Grey );
+		if ( ready && !sk[i].active ) u.Circle( x, y, 40 + 3 * sinf( time * 5 ), C::Accent.Alpha( 0.12f ) );
+		if ( !ready ) u.Textf( x, y + 13, 34, C::White, CENTER, DISPLAY, "%d", (int)ceilf( sk[i].t ) );
+		else u.Text( x, y + 9, 17, sk[i].active ? C::Cyan : C::White, sk[i].name, CENTER, DISPLAY );
+		u.Button( sk[i].btn, x, y - 58, 26 );
 	}
-	// what □ and ✕ do right now
+	// what □ and ✕ do now
 	{
 		const char *a1 = "PATEAR", *a2 = "PASAR";
 		if ( g.cfg.sport == SPORT_HOCKEY ) a1 = "DISPARAR";
 		if ( g.HeldSport() ) { a1 = g.holder == g.human ? "LANZAR" : "ROBAR"; a2 = g.holder == g.human ? "PASAR" : "ROBAR"; }
 		if ( g.Volley() ) { a1 = g.serving && g.holder == g.human ? "SACAR" : "REMATAR"; a2 = "COLOCAR"; }
-		char hint[96];
-		snprintf( hint, sizeof( hint ), "□ %s     ✕ %s", a1, a2 );
-		u.Text( 1520, 925, 22, C::Grey, hint, CENTER );
+		if ( g.Dodge() ) { a1 = g.holder == g.human ? "LANZAR" : "ESQUIVAR"; a2 = g.holder == g.human ? "PASAR" : "—"; }
+		if ( g.NoBall() ) { a1 = "EMPUJÓN"; a2 = "EMPUJÓN"; }
+		u.Button( BTN_SQUARE, 1250, 900, 28 );
+		u.Text( 1278, 909, 22, C::White, a1, LEFT, DISPLAY );
+		u.Button( BTN_CROSS, 1440, 900, 28 );
+		u.Text( 1468, 909, 22, C::White, a2, LEFT, DISPLAY );
+		u.Button( BTN_CIRCLE, 1630, 900, 28 );
+		u.Text( 1658, 909, 22, C::White, "CAMBIAR", LEFT, DISPLAY );
 	}
-	if ( g.Volley() )
+	if ( g.Volley() && g.serving && g.holder == g.human )
 	{
-		int t = g.lastHitter >= 0 ? g.p[g.lastHitter].team : -1;
-		if ( g.serving ) u.Textf( 960, 220, 26, C::Accent, CENTER, "Saca el equipo %s", TEAM_NAMES[g.serveTeam] );
-		else if ( t >= 0 ) u.Textf( 960, 220, 24, TEAM_COL[t], CENTER, "Toques %s: %d de 3", TEAM_NAMES[t], g.touches[t] );
-		if ( g.serving && g.holder == g.human ) u.Text( 960, 860, 40, C::Square, "□ SACAR", CENTER );
+		u.Button( BTN_SQUARE, 900, 820, 50 );
+		u.Text( 940, 838, 50, C::White, "SACAR", LEFT, DISPLAY );
 	}
 	// shot charge
 	if ( g.charge > 0 )
 	{
 		bool full = g.charge >= 0.98f;
-		Bar( 760, 960, 400, 24, g.charge, full ? Col( 1.0f, 0.35f, 0.05f ) : C::Accent );
-		u.Text( 960, 945, 24, full ? Col( 1.0f, 0.5f, 0.1f ) : C::White, full ? "¡TIRO ESPECIAL!" : "CARGANDO", CENTER );
+		u.Round( 740, 880, 440, 56, 28, Col( 0.03f, 0.04f, 0.07f, 0.85f ) );
+		ProgressBar( 760, 912, 400, 14, g.charge, full ? Col( 1, 0.55f, 0.1f ) : C::Accent, full ? Col( 1, 0.2f, 0.05f ) : C::Accent2 );
+		u.Text( 960, 903, 20, full ? Col( 1, 0.6f, 0.2f ) : C::White, full ? "¡TIRO ESPECIAL!" : "CARGANDO TIRO", CENTER, DISPLAY );
 	}
-	// player
-	u.Rect( 40, 950, 420, 90, C::Panel );
-	u.Rect( 40, 950, 8, 90, TEAM_COL[me.team] );
-	u.Text( 70, 990, 26, C::White, names[g.human] );
-	Bar( 70, 1008, 360, 12, me.stab / MAX_STAB, me.fallen ? C::Circle : C::Green );
-	if ( me.fallen ) u.Text( 960, 640, 44, C::Circle, "¡TE TUMBARON!", CENTER );
-	(void)time;
 }
