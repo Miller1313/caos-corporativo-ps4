@@ -1,6 +1,7 @@
 # Plaza de Mérida — dónde va cada objeto (este archivo lo puedes editar tú).
 #
-# Una línea por objeto:   modelo   x   z   giro   medida   alto|ancho   [sombra]
+# Una línea por objeto:   modelo   x   z   giro   medida   alto|ancho   [sombra]   [subir]
+#   subir   metros extra hacia arriba (negativo = lo hunde). Para usarlo pon también la sombra, ej: ... alto 1 -0.3
 #   modelo  nombre del archivo en modelos/objetos/ sin la extensión
 #   x, z    posición en metros. El centro de la cancha es 0 0.
 #           x va a lo largo de la cancha (las cestas están en x = -12,4 y 12,4)

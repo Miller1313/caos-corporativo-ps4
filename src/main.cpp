@@ -214,13 +214,15 @@ static void PlaceProp( const Model *m, const Mat4 &xf, bool shadow )
 }
 
 // object standing on the floor at (x, z), turned 'deg' degrees, scaled to a height (or width) in metres
-static Mat4 PropXf( const Model *m, float x, float z, float deg, float size, bool byWidth )
+static Mat4 PropXf( const Model *m, float x, float z, float deg, float size, bool byWidth, float lift = 0 )
 {
 	Vec3 lo = m->bmin, hi = m->bmax;
 	float h = hi.y - lo.y, w = fmaxf( hi.x - lo.x, hi.z - lo.z );
 	float k = size / fmaxf( byWidth ? w : h, 1e-4f );
-	Mat4 centre = Translate( -( lo.x + hi.x ) * 0.5f, -lo.y, -( lo.z + hi.z ) * 0.5f );
-	return Mul( Mul( Translate( x, 0, z ), RotY( deg * 0.01745329f ) ), Mul( Scale( k, k, k ), centre ) );
+	// many models are made with the ground at height 0 and roots or rock bottoms below it: keep that ground
+	float ground = ( lo.y < 0 && -lo.y < 0.2f * h ) ? 0.0f : lo.y;
+	Mat4 centre = Translate( -( lo.x + hi.x ) * 0.5f, -ground, -( lo.z + hi.z ) * 0.5f );
+	return Mul( Mul( Translate( x, lift, z ), RotY( deg * 0.01745329f ) ), Mul( Scale( k, k, k ), centre ) );
 }
 
 // assets/escenarios/<name>.txt: one object per line -> modelo x z giro medida alto|ancho [sombra 1|0]
@@ -237,12 +239,13 @@ static int LoadLayout( const char *name )
 		char model[64], kind[16] = "alto";
 		float x, z, deg, size;
 		int shadow = 1;
+		float lift = 0;
 		if ( line[0] == '#' ) continue;
-		int n = sscanf( line, "%63s %f %f %f %f %15s %d", model, &x, &z, &deg, &size, kind, &shadow );
+		int n = sscanf( line, "%63s %f %f %f %f %15s %d %f", model, &x, &z, &deg, &size, kind, &shadow, &lift );
 		if ( n < 5 ) continue;
 		const Model *m = GetProp( model );
 		if ( !m ) { ps4glLog( "caos: object %s missing", model ); continue; }
-		PlaceProp( m, PropXf( m, x, z, deg, size, kind[0] == 'a' && kind[1] == 'n' ), shadow != 0 );
+		PlaceProp( m, PropXf( m, x, z, deg, size, kind[0] == 'a' && kind[1] == 'n', lift ), shadow != 0 );
 		placed++;
 	}
 	fclose( f );
