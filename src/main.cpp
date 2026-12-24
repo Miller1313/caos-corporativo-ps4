@@ -256,13 +256,14 @@ static int LoadLayout( const char *name )
 
 static void BuildArena()
 {
-	const float HX = 30.0f, HZ = 22.0f, H = 6.5f;   // office hall half sizes and height
+	const float HX = 26.4f, HZ = 17.8f, H = 6.0f;   // office hall half sizes and height
 
 	s_maskArena = ARENA_BIT( ARENA_OFFICE );
 	{	// polished tile floor of the hall, 1 m tiles
 		MeshData d;
 		d.AddPlane( HX * 2, HZ * 2, HX, HZ );
-		AddStatic( d, Mat( s_tex.floorTile, Vec3( 1, 1, 1 ), 0.55f, 60 ), false );
+		if ( s_tex.pisoOficina ) AddStatic( d, Mat( s_tex.pisoOficina, Vec3( 1, 1, 1 ), 0.08f, 10 ), false );
+		else AddStatic( d, Mat( s_tex.floorTile, Vec3( 1, 1, 1 ), 0.55f, 60 ), false );
 	}
 	{	// the carpet field
 		MeshData d;
@@ -273,7 +274,12 @@ static void BuildArena()
 			s_maskSport = SPORT_BIT( SPORT_FOOTBALL );
 			AddStatic( d, Mat( s_tex.futbol, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
-		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | SPORT_BIT( SPORT_HANDBALL ) | SPORT_BIT( SPORT_DODGEBALL ) | SPORT_BIT( SPORT_RACE ) |
+		if ( s_tex.balonmano )
+		{
+			s_maskSport = SPORT_BIT( SPORT_HANDBALL );
+			AddStatic( d, Mat( s_tex.balonmano, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
+		}
+		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | ( s_tex.balonmano ? 0u : SPORT_BIT( SPORT_HANDBALL ) ) | SPORT_BIT( SPORT_DODGEBALL ) | SPORT_BIT( SPORT_RACE ) |
 		              SPORT_BIT( SPORT_FLAG ) | SPORT_BIT( SPORT_BOWLING ) | SPORT_BIT( SPORT_ROYALE );
 		AddStatic( d, Mat( s_tex.carpet, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		s_maskSport = SPORT_BIT( SPORT_HOCKEY );
@@ -297,12 +303,13 @@ static void BuildArena()
 		PLACE( d, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, HZ ) );
 		PLACE( d, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( -HX, H / 2, 0 ) );
 		PLACE( d, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( HX, H / 2, 0 ) );
-		AddStatic( d, Mat( s_tex.wall, Vec3( 0.95f, 0.93f, 0.88f ), 0.05f, 10 ), false );
+		if ( s_tex.paredOficina ) AddStatic( d, Mat( s_tex.paredOficina, Vec3( 1, 1, 1 ), 0.05f, 10 ), false );
+		else AddStatic( d, Mat( s_tex.wall, Vec3( 0.95f, 0.93f, 0.88f ), 0.05f, 10 ), false );
 
 		MeshData c;
-		PLACE( c, AddBox( HX * 2, 0.2f, HZ * 2, 0.5f ), Translate( 0, H + 0.1f, 0 ) );
+		PLACE( c, AddBox( HX * 2, 0.2f, HZ * 2, s_tex.techoOficina ? 0.42f : 0.5f ), Translate( 0, H + 0.1f, 0 ) );
 		s_roof = true;
-		AddStatic( c, Mat( s_tex.ceiling, Vec3( 1, 1, 1 ), 0.0f, 4 ), false );
+		AddStatic( c, Mat( s_tex.techoOficina ? s_tex.techoOficina : s_tex.ceiling, Vec3( 1, 1, 1 ), 0.0f, 4 ), false );
 		s_roof = false;
 
 		MeshData base;   // dark baseboards
@@ -396,6 +403,22 @@ static void BuildArena()
 	}
 	s_maskSport = 0xFFFFFFFFu;
 	s_maskArena = ARENA_BIT( ARENA_OFFICE );
+	{	// meeting room with glass walls (north-east corner) and the double entrance door (south)
+		MeshData glass, frames, door;
+		PLACE( glass, AddBox( 0.05f, 2.8f, 7.6f ), Translate( 15.7f, 1.4f, -13.6f ) );
+		PLACE( glass, AddBox( 8.0f, 2.8f, 0.05f ), Translate( 22.4f, 1.4f, -8.4f ) );
+		PLACE( frames, AddBox( 0.1f, 0.1f, 9.4f ), Translate( 15.7f, 2.85f, -13.1f ) );
+		PLACE( frames, AddBox( 10.7f, 0.1f, 0.1f ), Translate( 21.05f, 2.85f, -8.4f ) );
+		PLACE( frames, AddBox( 0.1f, 2.9f, 0.1f ), Translate( 15.7f, 1.45f, -9.8f ) );
+		PLACE( frames, AddBox( 0.1f, 2.9f, 0.1f ), Translate( 15.7f, 1.45f, -8.4f ) );
+		PLACE( frames, AddBox( 0.1f, 2.9f, 0.1f ), Translate( 18.4f, 1.45f, -8.4f ) );
+		PLACE( door, AddBox( 1.0f, 2.4f, 0.08f ), Translate( -0.52f, 1.2f, HZ - 0.2f ) );
+		PLACE( door, AddBox( 1.0f, 2.4f, 0.08f ), Translate( 0.52f, 1.2f, HZ - 0.2f ) );
+		AddStatic( glass, Mat( s_tex.glass, Vec3( 0.6f, 0.75f, 0.82f ), 1.0f, 160, 0.08f ), false );
+		AddStatic( frames, Mat( s_tex.metal, Vec3( 0.3f, 0.31f, 0.35f ), 0.7f, 70 ), false );
+		AddStatic( door, Mat( s_tex.glass, Vec3( 0.45f, 0.6f, 0.7f ), 1.0f, 160, 0.1f ), false );
+	}
+	if ( LoadLayout( "oficina" ) == 0 )
 	{	// desks with monitors and plants around the hall
 		MeshData wood, legs, monitors, screens, pots, plants;
 		auto desk = [&]( float x, float z, float rot )

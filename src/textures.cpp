@@ -346,5 +346,9 @@ static void LoadFiles( Textures &t )
 	t.pisoAzotea = LoadFile( "piso_azotea" );
 	t.grava = LoadFile( "grava" );
 	t.letrero = LoadFile( "letrero" );
+	t.balonmano = LoadFile( "cancha_balonmano" );
+	t.pisoOficina = LoadFile( "piso_oficina" );
+	t.paredOficina = LoadFile( "pared_oficina" );
+	t.techoOficina = LoadFile( "techo_oficina" );
 	if ( GLuint x = LoadFile( "cancha_voleibol" ) ) t.courtVolley = x;
 }

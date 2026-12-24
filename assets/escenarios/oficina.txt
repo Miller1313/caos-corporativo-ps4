@@ -1,0 +1,97 @@
+# Oficina Central — dónde va cada objeto (lo puedes editar tú).
+# Una línea por objeto:   modelo   x   z   giro   medida   alto|ancho   [sombra 1|0]   [subir]
+# Centro de la cancha = 0 0. x a lo largo (porterías en x = -14 y 14), z a lo ancho (negativo = norte, donde están los ventanales).
+# La oficina va de x -26,4 a 26,4 y de z -17,8 a 17,8. No pongas nada entre x -16..16 y z -10..10.
+# Giro con estos modelos: 180 = mira al sur, 0 = mira al norte, -90 = mira al este, 90 = mira al oeste.
+# Las paredes, los ventanales, el techo, la sala de reuniones de vidrio y la puerta los dibuja el juego.
+
+# ---- escritorios del norte (tres grupos de cuatro, frente a los ventanales)
+escritorio_1  -12.1  -14.4    0   2.4  ancho
+escritorio_1   -9.1  -14.4    0   2.4  ancho
+escritorio_1  -12.1  -11.7  180   2.4  ancho
+escritorio_1   -9.1  -11.7  180   2.4  ancho
+escritorio_1   -1.3  -14.4    0   2.4  ancho
+escritorio_1    1.7  -14.4    0   2.4  ancho
+escritorio_1   -1.3  -11.7  180   2.4  ancho
+escritorio_1    1.7  -11.7  180   2.4  ancho
+escritorio_1    9.4  -14.4    0   2.4  ancho
+escritorio_1   12.4  -14.4    0   2.4  ancho
+escritorio_1    9.4  -11.7  180   2.4  ancho
+escritorio_1   12.4  -11.7  180   2.4  ancho
+
+# ---- cubículos del oeste y del este
+escritorio_2  -22.9   -4.7    0   2.2  alto
+escritorio_2  -20.9   -4.7    0   2.2  alto
+escritorio_2  -22.9   -3.1  180   2.2  alto
+escritorio_2  -20.9   -3.1  180   2.2  alto
+escritorio_2  -22.9    3.3    0   2.2  alto
+escritorio_2  -20.9    3.3    0   2.2  alto
+escritorio_2  -22.9    4.9  180   2.2  alto
+escritorio_2  -20.9    4.9  180   2.2  alto
+escritorio_2   20.9   -4.7    0   2.2  alto
+escritorio_2   22.9   -4.7    0   2.2  alto
+escritorio_2   20.9   -3.1  180   2.2  alto
+escritorio_2   22.9   -3.1  180   2.2  alto
+escritorio_2   20.9    3.3    0   2.2  alto
+escritorio_2   22.9    3.3    0   2.2  alto
+escritorio_2   20.9    4.9  180   2.2  alto
+escritorio_2   22.9    4.9  180   2.2  alto
+escritorio_2   20.9   11.8    0   2.2  alto
+escritorio_2   22.9   11.8    0   2.2  alto
+escritorio_2   20.9   13.4  180   2.2  alto
+escritorio_2   22.9   13.4  180   2.2  alto
+
+# ---- archivadores e impresora (noroeste)
+archivador    -25.4  -15.5   -90  1.3  alto
+archivador    -25.4  -14.6   -90  1.3  alto
+archivador    -25.4  -13.7   -90  1.3  alto
+archivador    -25.4  -12.8   -90  1.3  alto
+impresora     -18.8  -15.6   180  1.2  alto
+
+# ---- pizarras entre los escritorios del norte
+pizarra        -5.6  -12.4   180  1.8  ancho
+pizarra         5.8  -12.4   180  1.8  ancho
+
+# ---- sala de reuniones (noreste, detrás del vidrio)
+mesa_reuniones 21.2  -13      90  4    ancho
+
+# ---- esquina del café (suroeste)
+maquina_cafe  -25.6   13      -90  1.7  alto
+maquina_cafe  -25.6   14.4    -90  1.7  alto
+dispensador_agua -20.4 16.8     0  1.2  alto
+expendedora   -18.4   16.8     0  1.9  alto
+
+# ---- recepción y sala de espera (sur, junto a la puerta)
+recepcion      -4.8   14       0  3    ancho
+sofa            8.1   16.4     0  2.2  ancho
+sofa            5     14.3   -90  2.2  ancho
+sofa           11.2   14.3    90  2.2  ancho
+mesa_centro     8.1   14.1     0  1.2  ancho
+
+# ---- plantas
+planta_oficina -25.4  -17      0  1.7  alto
+planta_oficina   5.3  -15.2   40  1.7  alto
+planta_oficina  25.4  -17     80  1.7  alto
+planta_oficina -18.8    0    120  1.7  alto
+planta_oficina  18.6    0    160  1.7  alto
+planta_oficina  25.4    8.2  200  1.7  alto
+planta_oficina -15.1   15.9  240  1.7  alto
+planta_oficina   2.8   16.2  280  1.7  alto
+planta_oficina  14.2   16.8  320  1.7  alto
+
+# ---- papeleras y cajas
+papelera      -24.6   -9.6     0  0.45 alto
+papelera      -23.8   -9.6     0  0.45 alto
+papelera      -23.0   -9.6     0  0.45 alto
+papelera       15.1  -13.4     0  0.45 alto
+papelera      -15.1   12.6     0  0.45 alto
+papelera       -6.6   -16.6    0  0.45 alto
+papelera       17     12       0  0.45 alto
+caja          -15.6  -15.6    10  0.55 ancho
+caja          -15.6  -14.9    40  0.5  ancho
+caja           -5.2  -16.4    25  0.5  ancho
+caja          -24.6    9.6     0  0.5  ancho
+caja          -23.9    9.6    15  0.5  ancho
+caja          -23.2    9.6    -5  0.5  ancho
+caja           13.4   11.4    30  0.5  ancho
+caja           14     11.9     5  0.45 ancho
