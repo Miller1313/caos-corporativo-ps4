@@ -274,12 +274,17 @@ static void BuildArena()
 			s_maskSport = SPORT_BIT( SPORT_FOOTBALL );
 			AddStatic( d, Mat( s_tex.futbol, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
+		if ( s_tex.quemado )
+		{
+			s_maskSport = SPORT_BIT( SPORT_DODGEBALL );
+			AddStatic( d, Mat( s_tex.quemado, Vec3( 1, 1, 1 ), 0.1f, 10 ), false );
+		}
 		if ( s_tex.balonmano )
 		{
 			s_maskSport = SPORT_BIT( SPORT_HANDBALL );
 			AddStatic( d, Mat( s_tex.balonmano, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
-		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | ( s_tex.balonmano ? 0u : SPORT_BIT( SPORT_HANDBALL ) ) | SPORT_BIT( SPORT_DODGEBALL ) | SPORT_BIT( SPORT_RACE ) |
+		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | ( s_tex.balonmano ? 0u : SPORT_BIT( SPORT_HANDBALL ) ) | ( s_tex.quemado ? 0u : SPORT_BIT( SPORT_DODGEBALL ) ) | SPORT_BIT( SPORT_RACE ) |
 		              SPORT_BIT( SPORT_FLAG ) | SPORT_BIT( SPORT_BOWLING ) | SPORT_BIT( SPORT_ROYALE );
 		AddStatic( d, Mat( s_tex.carpet, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		s_maskSport = SPORT_BIT( SPORT_HOCKEY );
@@ -716,27 +721,54 @@ static void BuildCafe()
 {
 	s_maskArena = ARENA_BIT( ARENA_CAFE );
 	s_maskSport = 0xFFFFFFFFu;
-	const float HX = 26.0f, HZ = 19.0f, H = 5.5f;
+	const float HX = 27.2f, HZ = 18.7f, H = 5.5f;
 	{
 		MeshData d;
 		d.AddPlane( HX * 2, HZ * 2, HX * 0.7f, HZ * 0.7f );
-		AddStatic( d, Mat( s_tex.floorTile, Vec3( 0.95f, 0.82f, 0.68f ), 0.45f, 50 ), false );
+		if ( s_tex.pisoCafe ) AddStatic( d, Mat( s_tex.pisoCafe, Vec3( 1, 1, 1 ), 0.4f, 50 ), false );
+		else AddStatic( d, Mat( s_tex.floorTile, Vec3( 0.95f, 0.82f, 0.68f ), 0.45f, 50 ), false );
 	}
 	{
-		MeshData w, c, trim;
-		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, -HZ ) );
-		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, HZ ) );
-		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( -HX, H / 2, 0 ) );
-		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( HX, H / 2, 0 ) );
-		PLACE( trim, AddBox( HX * 2, 1.1f, 0.34f, 0.5f ), Translate( 0, 0.55f, -HZ + 0.02f ) );
-		PLACE( trim, AddBox( HX * 2, 1.1f, 0.34f, 0.5f ), Translate( 0, 0.55f, HZ - 0.02f ) );
+		MeshData w, c, glass, frames, door, board, boardFrame;
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.5f ), Translate( 0, H / 2, -HZ ) );
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.5f ), Translate( 0, H / 2, HZ ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.5f ), Translate( -HX, H / 2, 0 ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.5f ), Translate( HX, H / 2, 0 ) );
 		PLACE( c, AddBox( HX * 2, 0.2f, HZ * 2, 0.5f ), Translate( 0, H + 0.1f, 0 ) );
-		AddStatic( w, Mat( s_tex.wall, Vec3( 0.96f, 0.85f, 0.7f ), 0.05f, 10 ), false );
-		AddStatic( trim, Mat( s_tex.wood, Vec3( 0.7f, 0.45f, 0.28f ), 0.4f, 40 ), false );
+		// tall windows on the west wall
+		for ( int k = -3; k <= 3; k++ )
+		{
+			PLACE( glass, AddBox( 0.05f, 3.6f, 4.0f ), Translate( -HX + 0.2f, 2.2f, k * 5.0f ) );
+			PLACE( frames, AddBox( 0.12f, 3.9f, 0.16f ), Translate( -HX + 0.22f, 2.2f, k * 5.0f - 2.05f ) );
+			PLACE( frames, AddBox( 0.12f, 3.9f, 0.16f ), Translate( -HX + 0.22f, 2.2f, k * 5.0f + 2.05f ) );
+		}
+		PLACE( frames, AddBox( 0.12f, 0.16f, 35.2f ), Translate( -HX + 0.22f, 0.4f, 0 ) );
+		PLACE( frames, AddBox( 0.12f, 0.16f, 35.2f ), Translate( -HX + 0.22f, 4.0f, 0 ) );
+		// double glass door in the south wall
+		PLACE( door, AddBox( 1.1f, 2.5f, 0.08f ), Translate( -0.57f, 1.25f, HZ - 0.2f ) );
+		PLACE( door, AddBox( 1.1f, 2.5f, 0.08f ), Translate( 0.57f, 1.25f, HZ - 0.2f ) );
+		// menu board on the north wall, behind the counter (faces south)
+		{
+			size_t base = board.v.size();
+			float x0 = -2.4f, x1 = 2.4f, y0 = 2.6f, y1 = 5.0f, z = -HZ + 0.2f;
+			Vertex v0 = { x0, y0, z, 0, 0, 1, 0, 1 }, v1 = { x1, y0, z, 0, 0, 1, 1, 1 }, v2 = { x1, y1, z, 0, 0, 1, 1, 0 }, v3 = { x0, y1, z, 0, 0, 1, 0, 0 };
+			board.v.push_back( v0 ); board.v.push_back( v1 ); board.v.push_back( v2 ); board.v.push_back( v3 );
+			uint16_t q[12] = { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };
+			for ( int k = 0; k < 12; k++ ) board.i.push_back( (uint16_t)( base + q[k] ) );
+			PLACE( boardFrame, AddBox( 5.1f, 2.7f, 0.08f ), Translate( 0, 3.8f, -HZ + 0.16f ) );
+		}
+		if ( s_tex.paredCafe ) AddStatic( w, Mat( s_tex.paredCafe, Vec3( 1, 1, 1 ), 0.3f, 40 ), false );
+		else AddStatic( w, Mat( s_tex.wall, Vec3( 0.96f, 0.85f, 0.7f ), 0.05f, 10 ), false );
+		AddStatic( glass, Mat( s_tex.glass, Vec3( 1, 1, 1 ), 0.9f, 120, 0.35f ), false );
+		AddStatic( frames, Mat( s_tex.wood, Vec3( 0.55f, 0.36f, 0.22f ), 0.4f, 40 ), false );
+		AddStatic( door, Mat( s_tex.glass, Vec3( 0.5f, 0.65f, 0.72f ), 1.0f, 160, 0.1f ), false );
+		AddStatic( boardFrame, Mat( s_tex.wood, Vec3( 0.45f, 0.3f, 0.18f ), 0.3f, 30 ), false );
+		AddStatic( board, Mat( s_tex.menuCafe ? s_tex.menuCafe : s_tex.white, s_tex.menuCafe ? Vec3( 1, 1, 1 ) : Vec3( 0.15f, 0.2f, 0.17f ), 0.1f, 10, 0.25f ), false );
 		s_roof = true;
 		AddStatic( c, Mat( s_tex.ceiling, Vec3( 0.9f, 0.85f, 0.78f ), 0.0f, 4 ), false );
 		s_roof = false;
 	}
+	if ( LoadLayout( "cafeteria" ) == 0 )
 	{	// tables with stools around the field, the counter at the back
 		MeshData tops, legs, stools, counter, machines, cups, lamps;
 		for ( int row = -1; row <= 1; row += 2 )

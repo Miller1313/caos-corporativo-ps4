@@ -1,0 +1,160 @@
+# Cafetería — dónde va cada objeto (lo puedes editar tú).
+# Una línea por objeto:   modelo   x   z   giro   medida   alto|ancho   [sombra 1|0]   [subir]
+# Centro de la cancha = 0 0. x a lo largo, z a lo ancho (negativo = norte, donde está la barra).
+# La cafetería va de x -27,2 a 27,2 y de z -18,7 a 18,7. No pongas nada entre x -16..16 y z -10..10.
+# Giro con estos modelos: 180 = mira al sur, 0 = mira al norte, -90 = mira al este, 90 = mira al oeste.
+# Paredes, ventanas, techo, puerta y el letrero del menú los dibuja el juego.
+
+# ---- barra de servicio (norte), mirando a la cancha
+barra         -7.50  -12.2   180   1.1  alto
+barra         -3.75  -12.2   180   1.1  alto
+barra          0.00  -12.2   180   1.1  alto
+barra          3.75  -12.2   180   1.1  alto
+barra          7.50  -12.2   180   1.1  alto
+barra        -10.6  -14.6    90   1.1  alto
+barra         10.6  -14.6   -90   1.1  alto
+
+# ---- mesón de atrás con las cafeteras (bajo el menú)
+meson         -5    -17.4   180   0.9  alto
+cafetera      -7.0  -17.4   180   0.6  alto   1   0.9
+cafetera      -5.4  -17.4   180   0.6  alto   1   0.9
+cafetera      -3.8  -17.4   180   0.6  alto   1   0.9
+
+# ---- refrigeradores (noreste) y microondas sobre un mesón (este)
+refrigerador  15.8  -17.6   180   2    alto
+refrigerador  17.8  -17.6   180   2    alto
+meson         26.2  -11.6    90   0.9  alto
+microondas    26.2  -13     -90   0.32 alto   1   0.9
+microondas    26.2  -10.4   -90   0.32 alto   1   0.9
+
+# ---- vitrina de postres y caja registradora (sur, junto a la entrada)
+vitrina        7.7   12.6     0   1    alto
+meson         11.4   12.8     0   0.9  alto
+caja_registradora 11.4 12.8   0   0.35 alto   1   0.9
+
+# ---- mesas con sus sillas y una taza en cada mesa
+mesa_cafe     -23.3  -13.7     0   0.9  ancho
+silla_cafe   -22.45 -13.70    90   0.9  alto
+silla_cafe   -24.15 -13.70   -90   0.9  alto
+silla_cafe   -23.30 -12.85     0   0.9  alto
+silla_cafe   -23.30 -14.55   180   0.9  alto
+taza         -23.15 -13.60     0   0.1  alto   0   0.75
+mesa_cafe     -23.3   -2.9     0   0.9  ancho
+silla_cafe   -22.45  -2.90    90   0.9  alto
+silla_cafe   -24.15  -2.90   -90   0.9  alto
+silla_cafe   -23.30  -2.05     0   0.9  alto
+silla_cafe   -23.30  -3.75   180   0.9  alto
+taza         -23.15  -2.80     0   0.1  alto   0   0.75
+mesa_cafe     -23.3    2.8     0   0.9  ancho
+silla_cafe   -22.45   2.80    90   0.9  alto
+silla_cafe   -24.15   2.80   -90   0.9  alto
+silla_cafe   -23.30   3.65     0   0.9  alto
+silla_cafe   -23.30   1.95   180   0.9  alto
+taza         -23.15   2.90     0   0.1  alto   0   0.75
+mesa_cafe     -23.3    9.2     0   0.9  ancho
+silla_cafe   -22.45   9.20    90   0.9  alto
+silla_cafe   -24.15   9.20   -90   0.9  alto
+silla_cafe   -23.30  10.05     0   0.9  alto
+silla_cafe   -23.30   8.35   180   0.9  alto
+taza         -23.15   9.30     0   0.1  alto   0   0.75
+mesa_cafe     -23.3   13.7     0   0.9  ancho
+silla_cafe   -22.45  13.70    90   0.9  alto
+silla_cafe   -24.15  13.70   -90   0.9  alto
+silla_cafe   -23.30  14.55     0   0.9  alto
+silla_cafe   -23.30  12.85   180   0.9  alto
+taza         -23.15  13.80     0   0.1  alto   0   0.75
+mesa_cafe     -19.1  -13.7     0   0.9  ancho
+silla_cafe   -18.25 -13.70    90   0.9  alto
+silla_cafe   -19.95 -13.70   -90   0.9  alto
+silla_cafe   -19.10 -12.85     0   0.9  alto
+silla_cafe   -19.10 -14.55   180   0.9  alto
+taza         -18.95 -13.60     0   0.1  alto   0   0.75
+mesa_cafe     -19.1   -2.9     0   0.9  ancho
+silla_cafe   -18.25  -2.90    90   0.9  alto
+silla_cafe   -19.95  -2.90   -90   0.9  alto
+silla_cafe   -19.10  -2.05     0   0.9  alto
+silla_cafe   -19.10  -3.75   180   0.9  alto
+taza         -18.95  -2.80     0   0.1  alto   0   0.75
+mesa_cafe     -19.1    2.8     0   0.9  ancho
+silla_cafe   -18.25   2.80    90   0.9  alto
+silla_cafe   -19.95   2.80   -90   0.9  alto
+silla_cafe   -19.10   3.65     0   0.9  alto
+silla_cafe   -19.10   1.95   180   0.9  alto
+taza         -18.95   2.90     0   0.1  alto   0   0.75
+mesa_cafe     -19.1    9.2     0   0.9  ancho
+silla_cafe   -18.25   9.20    90   0.9  alto
+silla_cafe   -19.95   9.20   -90   0.9  alto
+silla_cafe   -19.10  10.05     0   0.9  alto
+silla_cafe   -19.10   8.35   180   0.9  alto
+taza         -18.95   9.30     0   0.1  alto   0   0.75
+mesa_cafe     -19.1   13.7     0   0.9  ancho
+silla_cafe   -18.25  13.70    90   0.9  alto
+silla_cafe   -19.95  13.70   -90   0.9  alto
+silla_cafe   -19.10  14.55     0   0.9  alto
+silla_cafe   -19.10  12.85   180   0.9  alto
+taza         -18.95  13.80     0   0.1  alto   0   0.75
+mesa_cafe      19.2   -2.9     0   0.9  ancho
+silla_cafe    20.05  -2.90    90   0.9  alto
+silla_cafe    18.35  -2.90   -90   0.9  alto
+silla_cafe    19.20  -2.05     0   0.9  alto
+silla_cafe    19.20  -3.75   180   0.9  alto
+taza          19.35  -2.80     0   0.1  alto   0   0.75
+mesa_cafe      19.2    2.8     0   0.9  ancho
+silla_cafe    20.05   2.80    90   0.9  alto
+silla_cafe    18.35   2.80   -90   0.9  alto
+silla_cafe    19.20   3.65     0   0.9  alto
+silla_cafe    19.20   1.95   180   0.9  alto
+taza          19.35   2.90     0   0.1  alto   0   0.75
+mesa_cafe      19.2    9.2     0   0.9  ancho
+silla_cafe    20.05   9.20    90   0.9  alto
+silla_cafe    18.35   9.20   -90   0.9  alto
+silla_cafe    19.20  10.05     0   0.9  alto
+silla_cafe    19.20   8.35   180   0.9  alto
+taza          19.35   9.30     0   0.1  alto   0   0.75
+mesa_cafe      19.2   13.7     0   0.9  ancho
+silla_cafe    20.05  13.70    90   0.9  alto
+silla_cafe    18.35  13.70   -90   0.9  alto
+silla_cafe    19.20  14.55     0   0.9  alto
+silla_cafe    19.20  12.85   180   0.9  alto
+taza          19.35  13.80     0   0.1  alto   0   0.75
+mesa_cafe      23.1   -2.9     0   0.9  ancho
+silla_cafe    23.95  -2.90    90   0.9  alto
+silla_cafe    22.25  -2.90   -90   0.9  alto
+silla_cafe    23.10  -2.05     0   0.9  alto
+silla_cafe    23.10  -3.75   180   0.9  alto
+taza          23.25  -2.80     0   0.1  alto   0   0.75
+mesa_cafe      23.1    2.8     0   0.9  ancho
+silla_cafe    23.95   2.80    90   0.9  alto
+silla_cafe    22.25   2.80   -90   0.9  alto
+silla_cafe    23.10   3.65     0   0.9  alto
+silla_cafe    23.10   1.95   180   0.9  alto
+taza          23.25   2.90     0   0.1  alto   0   0.75
+mesa_cafe      23.1    9.2     0   0.9  ancho
+silla_cafe    23.95   9.20    90   0.9  alto
+silla_cafe    22.25   9.20   -90   0.9  alto
+silla_cafe    23.10  10.05     0   0.9  alto
+silla_cafe    23.10   8.35   180   0.9  alto
+taza          23.25   9.30     0   0.1  alto   0   0.75
+mesa_cafe      23.1   13.7     0   0.9  ancho
+silla_cafe    23.95  13.70    90   0.9  alto
+silla_cafe    22.25  13.70   -90   0.9  alto
+silla_cafe    23.10  14.55     0   0.9  alto
+silla_cafe    23.10  12.85   180   0.9  alto
+taza          23.25  13.80     0   0.1  alto   0   0.75
+
+# ---- lámparas colgantes sobre las mesas
+lampara_colgante -21.2 -13.7   0   0.9  alto   0   3.4
+lampara_colgante -21.2  -2.9   0   0.9  alto   0   3.4
+lampara_colgante -21.2   2.8   0   0.9  alto   0   3.4
+lampara_colgante -21.2   9.2   0   0.9  alto   0   3.4
+lampara_colgante -21.2  13.7   0   0.9  alto   0   3.4
+lampara_colgante  21.2  -2.9   0   0.9  alto   0   3.4
+lampara_colgante  21.2   2.8   0   0.9  alto   0   3.4
+lampara_colgante  21.2   9.2   0   0.9  alto   0   3.4
+lampara_colgante  21.2  13.7   0   0.9  alto   0   3.4
+
+# ---- reciclaje (suroeste) y plantas en las esquinas
+reciclaje    -11    17.6     0   1.2  alto
+planta_oficina -25.8 -17.4   0   1.7  alto
+planta_oficina -25.8  17.4  90   1.7  alto
+planta_oficina  25.8  17.4 180   1.7  alto
