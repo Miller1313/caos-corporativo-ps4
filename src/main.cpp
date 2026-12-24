@@ -505,29 +505,106 @@ static void BuildSportProps()
 }
 
 // Azotea al Atardecer: open roof over the city
+// Azotea al Atardecer: tiled roof with a glass railing, machines, a sun deck and the city below
+static void SignQuad( MeshData &m, float x, float y0, float z0, float z1, float h )
+{
+	// a panel facing -X (towards the court); the text runs along +Z so it reads from the court
+	for ( int side = 0; side < 2; side++ )
+	{
+		size_t b = m.v.size();
+		float nx = side ? 1.0f : -1.0f, dx = side ? 0.01f : -0.01f;
+		Vertex v0 = { x + dx, y0, z0, nx, 0, 0, side ? 1.0f : 0.0f, 1 };
+		Vertex v1 = { x + dx, y0, z1, nx, 0, 0, side ? 0.0f : 1.0f, 1 };
+		Vertex v2 = { x + dx, y0 + h, z1, nx, 0, 0, side ? 0.0f : 1.0f, 0 };
+		Vertex v3 = { x + dx, y0 + h, z0, nx, 0, 0, side ? 1.0f : 0.0f, 0 };
+		m.v.push_back( v0 ); m.v.push_back( v1 ); m.v.push_back( v2 ); m.v.push_back( v3 );
+		uint16_t q[6] = { 0, 1, 2, 0, 2, 3 };
+		if ( side ) { q[1] = 2; q[2] = 1; q[4] = 3; q[5] = 2; }
+		for ( int k = 0; k < 6; k++ ) m.i.push_back( (uint16_t)( b + q[k] ) );
+	}
+}
+
 static void BuildRooftop()
 {
 	s_maskArena = ARENA_BIT( ARENA_ROOFTOP );
 	s_maskSport = 0xFFFFFFFFu;
-	const float HX = 24.0f, HZ = 17.0f;
+	const float HX = 26.2f, HZ = 19.5f;
 	{
-		MeshData d;
-		d.AddPlane( HX * 2, HZ * 2, HX * 0.5f, HZ * 0.5f );
-		AddStatic( d, Mat( s_tex.floorTile, Vec3( 0.72f, 0.68f, 0.64f ), 0.25f, 30 ), false );
+		MeshData d, grav;
+		d.AddPlane( HX * 2, HZ * 2, HX * 2 / 2.4f, HZ * 2 / 2.4f );
+		AddStatic( d, Mat( s_tex.pisoAzotea ? s_tex.pisoAzotea : s_tex.floorTile, s_tex.pisoAzotea ? Vec3( 1, 1, 1 ) : Vec3( 0.72f, 0.68f, 0.64f ), 0.25f, 30 ), false );
+		// gravel beds under the machines and the solar panels
+		PLACE( grav, AddPlane( 11, 5, 5.5f, 2.5f ), Translate( -10.5f, 0.005f, -15.4f ) );
+		PLACE( grav, AddPlane( 7.5f, 17, 3.75f, 8.5f ), Translate( -21, 0.005f, 6.8f ) );
+		AddStatic( grav, Mat( s_tex.grava ? s_tex.grava : s_tex.floorTile, s_tex.grava ? Vec3( 1, 1, 1 ) : Vec3( 0.5f, 0.5f, 0.5f ), 0.1f, 10 ), false );
 	}
-	{
-		MeshData wall, cap;
-		PLACE( wall, AddBox( HX * 2, 1.1f, 0.35f, 0.3f ), Translate( 0, 0.55f, -HZ ) );
-		PLACE( wall, AddBox( HX * 2, 1.1f, 0.35f, 0.3f ), Translate( 0, 0.55f, HZ ) );
-		PLACE( wall, AddBox( 0.35f, 1.1f, HZ * 2, 0.3f ), Translate( -HX, 0.55f, 0 ) );
-		PLACE( wall, AddBox( 0.35f, 1.1f, HZ * 2, 0.3f ), Translate( HX, 0.55f, 0 ) );
-		PLACE( cap, AddBox( HX * 2 + 0.4f, 0.08f, 0.5f ), Translate( 0, 1.12f, -HZ ) );
-		PLACE( cap, AddBox( HX * 2 + 0.4f, 0.08f, 0.5f ), Translate( 0, 1.12f, HZ ) );
-		PLACE( cap, AddBox( 0.5f, 0.08f, HZ * 2 + 0.4f ), Translate( -HX, 1.12f, 0 ) );
-		PLACE( cap, AddBox( 0.5f, 0.08f, HZ * 2 + 0.4f ), Translate( HX, 1.12f, 0 ) );
-		AddStatic( wall, Mat( s_tex.wall, Vec3( 0.75f, 0.7f, 0.66f ), 0.05f, 10 ), true );
-		AddStatic( cap, Mat( s_tex.metal, Vec3( 0.6f, 0.6f, 0.62f ), 0.6f, 60 ), true );
+	{	// low parapet with a glass railing on top
+		MeshData wall, cap, glass, posts;
+		PLACE( wall, AddBox( HX * 2, 0.6f, 0.4f, 0.3f ), Translate( 0, 0.3f, -HZ ) );
+		PLACE( wall, AddBox( HX * 2, 0.6f, 0.4f, 0.3f ), Translate( 0, 0.3f, HZ ) );
+		PLACE( wall, AddBox( 0.4f, 0.6f, HZ * 2, 0.3f ), Translate( -HX, 0.3f, 0 ) );
+		PLACE( wall, AddBox( 0.4f, 0.6f, HZ * 2, 0.3f ), Translate( HX, 0.3f, 0 ) );
+		PLACE( glass, AddBox( HX * 2, 1.0f, 0.04f ), Translate( 0, 1.1f, -HZ ) );
+		PLACE( glass, AddBox( HX * 2, 1.0f, 0.04f ), Translate( 0, 1.1f, HZ ) );
+		PLACE( glass, AddBox( 0.04f, 1.0f, HZ * 2 ), Translate( -HX, 1.1f, 0 ) );
+		PLACE( glass, AddBox( 0.04f, 1.0f, HZ * 2 ), Translate( HX, 1.1f, 0 ) );
+		PLACE( cap, AddBox( HX * 2 + 0.2f, 0.07f, 0.12f ), Translate( 0, 1.63f, -HZ ) );
+		PLACE( cap, AddBox( HX * 2 + 0.2f, 0.07f, 0.12f ), Translate( 0, 1.63f, HZ ) );
+		PLACE( cap, AddBox( 0.12f, 0.07f, HZ * 2 + 0.2f ), Translate( -HX, 1.63f, 0 ) );
+		PLACE( cap, AddBox( 0.12f, 0.07f, HZ * 2 + 0.2f ), Translate( HX, 1.63f, 0 ) );
+		for ( float x = -HX; x <= HX + 0.1f; x += 2.62f )
+			for ( int s = -1; s <= 1; s += 2 ) PLACE( posts, AddBox( 0.08f, 1.05f, 0.08f ), Translate( x, 1.1f, s * HZ ) );
+		for ( float z = -HZ; z <= HZ + 0.1f; z += 2.6f )
+			for ( int s = -1; s <= 1; s += 2 ) PLACE( posts, AddBox( 0.08f, 1.05f, 0.08f ), Translate( s * HX, 1.1f, z ) );
+		AddStatic( wall, Mat( s_tex.wall, Vec3( 0.75f, 0.72f, 0.68f ), 0.05f, 10 ), true );
+		AddStatic( glass, Mat( s_tex.glass, Vec3( 0.55f, 0.7f, 0.78f ), 1.0f, 180, 0.05f ), false );
+		AddStatic( cap, Mat( s_tex.metal, Vec3( 0.7f, 0.72f, 0.75f ), 0.9f, 120 ), true );
+		AddStatic( posts, Mat( s_tex.metal, Vec3( 0.7f, 0.72f, 0.75f ), 0.9f, 120 ), false );
 	}
+	{	// stairway hut (north-east) and the platform for the antennas (north-west)
+		MeshData hut, door, roof, plat;
+		PLACE( hut, AddBox( 6.4f, 3.2f, 9.2f, 0.3f ), Translate( 19.2f, 1.6f, -12.4f ) );
+		PLACE( roof, AddBox( 6.8f, 0.25f, 9.6f ), Translate( 19.2f, 3.32f, -12.4f ) );
+		PLACE( door, AddBox( 0.08f, 2.2f, 1.1f ), Translate( 15.97f, 1.1f, -9.6f ) );
+		PLACE( plat, AddBox( 5.8f, 0.5f, 11.0f, 0.3f ), Translate( -20.6f, 0.25f, -10.2f ) );
+		AddStatic( hut, Mat( s_tex.wall, Vec3( 0.86f, 0.83f, 0.78f ), 0.05f, 10 ), true );
+		AddStatic( roof, Mat( s_tex.metal, Vec3( 0.45f, 0.46f, 0.5f ), 0.4f, 40 ), true );
+		AddStatic( door, Mat( s_tex.metal, Vec3( 0.25f, 0.35f, 0.5f ), 0.6f, 60 ), false );
+		AddStatic( plat, Mat( s_tex.wall, Vec3( 0.7f, 0.68f, 0.64f ), 0.05f, 10 ), true );
+	}
+	{	// glowing company sign on a steel truss, east edge, facing the court
+		MeshData truss, panel;
+		for ( float z = -4.0f; z <= 8.01f; z += 3.0f )
+		{
+			PLACE( truss, AddBox( 0.15f, 6.0f, 0.15f ), Translate( 25.4f, 3.0f, z ) );
+			PLACE( truss, AddBox( 0.1f, 4.2f, 0.1f ), Mul( Translate( 25.4f, 2.6f, z + 1.5f ), RotX( 0.62f ) ) );
+		}
+		PLACE( truss, AddBox( 0.15f, 0.15f, 12.3f ), Translate( 25.4f, 2.9f, 2.0f ) );
+		PLACE( truss, AddBox( 0.15f, 0.15f, 12.3f ), Translate( 25.4f, 6.05f, 2.0f ) );
+		SignQuad( panel, 25.25f, 3.0f, -3.8f, 7.8f, 2.9f );
+		AddStatic( truss, Mat( s_tex.metal, Vec3( 0.35f, 0.36f, 0.4f ), 0.7f, 80 ), true );
+		AddStatic( panel, Mat( s_tex.letrero ? s_tex.letrero : s_tex.white, s_tex.letrero ? Vec3( 1, 1, 1 ) : Vec3( 1.0f, 0.75f, 0.2f ), 0.2f, 20, 1.2f ), false );
+	}
+	{	// strings of warm bulbs between the light posts of the sun deck
+		MeshData wire, bulbs;
+		const float px[4] = { -14.4f, -4.0f, 4.0f, 13.9f };
+		for ( int k = 0; k < 3; k += 2 )
+		{
+			Vec3 a( px[k], 2.6f, 10.8f ), b( px[k + 1], 2.6f, 10.8f );
+			for ( int i = 0; i < 16; i++ )
+			{
+				float t = ( i + 0.5f ) / 16.0f;
+				Vec3 p = LerpV( a, b, t );
+				p.y -= sinf( t * 3.14159f ) * 0.6f;
+				PLACE( wire, AddBox( ( b.x - a.x ) / 16.0f, 0.02f, 0.02f ), Translate( p ) );
+				PLACE( bulbs, AddSphere( 0.06f, 4, 6 ), Translate( p.x, p.y - 0.08f, p.z ) );
+			}
+		}
+		AddStatic( wire, Mat( s_tex.white, Vec3( 0.1f, 0.1f, 0.1f ), 0.1f, 10 ), false );
+		AddStatic( bulbs, Mat( s_tex.white, Vec3( 1.0f, 0.82f, 0.45f ), 0, 4, 1.4f ), false );
+	}
+	int placed = LoadLayout( "azotea" );
+	if ( placed == 0 )
 	{	// air conditioners, a water tank and an antenna
 		MeshData ac, tank, fan;
 		for ( int k = 0; k < 4; k++ )
@@ -536,26 +613,29 @@ static void BuildRooftop()
 			PLACE( ac, AddBox( 2.0f, 1.3f, 1.4f ), Translate( x, 0.65f, -14.5f ) );
 			PLACE( fan, AddCylinder( 0.5f, 0.05f, 16 ), Translate( x, 1.31f, -14.5f ) );
 		}
-		PLACE( tank, AddCylinder( 1.6f, 3.2f, 20 ), Translate( 20.0f, 0, 13.0f ) );
-		PLACE( tank, AddCylinder( 0.12f, 7.0f, 8 ), Translate( -21.0f, 0, 14.0f ) );
+		PLACE( tank, AddCylinder( 1.6f, 3.2f, 20 ), Translate( 12.4f, 0, -15.6f ) );
+		PLACE( tank, AddCylinder( 0.12f, 7.0f, 8 ), Translate( -22.0f, 0.5f, -14.0f ) );
 		AddStatic( ac, Mat( s_tex.metal, Vec3( 0.82f, 0.83f, 0.85f ), 0.6f, 60 ), true );
 		AddStatic( fan, Mat( s_tex.white, Vec3( 0.1f, 0.1f, 0.12f ), 0.3f, 20 ), false );
 		AddStatic( tank, Mat( s_tex.metal, Vec3( 0.55f, 0.58f, 0.62f ), 0.7f, 70 ), true );
 	}
-	{	// city skyline
+	{	// far city skyline behind the buildings of the layout
 		MeshData towers, roofs;
 		srand( 77 );
 		for ( int k = 0; k < 60; k++ )
 		{
 			float a = k / 60.0f * 6.2831f + ( rand() % 100 ) * 0.001f;
-			float dist = 45.0f + ( rand() % 300 ) * 0.1f;
-			float w = 5.0f + ( rand() % 60 ) * 0.1f, h = 8.0f + ( rand() % 350 ) * 0.1f;
-			Vec3 c( cosf( a ) * dist, -10.0f + h * 0.5f, sinf( a ) * dist );
+			float dist = 70.0f + ( rand() % 300 ) * 0.1f;
+			float w = 6.0f + ( rand() % 60 ) * 0.1f, h = 8.0f + ( rand() % 350 ) * 0.1f;
+			Vec3 c( cosf( a ) * dist, -20.0f + h * 0.5f, sinf( a ) * dist );
 			PLACE( towers, AddBox( w, h, w, 0.12f ), Mul( Translate( c ), RotY( a ) ) );
-			PLACE( roofs, AddBox( w * 0.6f, 0.8f, w * 0.6f ), Mul( Translate( c.x, -10.0f + h + 0.4f, c.z ), RotY( a ) ) );
+			PLACE( roofs, AddBox( w * 0.6f, 0.8f, w * 0.6f ), Mul( Translate( c.x, -20.0f + h + 0.4f, c.z ), RotY( a ) ) );
 		}
 		AddStatic( towers, Mat( s_tex.windows, Vec3( 1, 1, 1 ), 0.4f, 60, 0.45f ), false );
 		AddStatic( roofs, Mat( s_tex.metal, Vec3( 0.3f, 0.3f, 0.34f ), 0.3f, 30 ), false );
+		MeshData street;
+		PLACE( street, AddPlane( 400, 400, 100, 100 ), Translate( 0, -30.0f, 0 ) );
+		AddStatic( street, Mat( s_tex.calle ? s_tex.calle : s_tex.floorTile, Vec3( 0.5f, 0.5f, 0.55f ), 0.1f, 10 ), false );
 	}
 	s_maskArena = 0xFFFFFFFFu;
 }
@@ -1265,6 +1345,42 @@ static bool Visible( const DrawItem &it, const Game &g )
 	return ( it.sportMask >> g.cfg.sport & 1u ) && ( it.arenaMask >> g.cfg.arena & 1u );
 }
 
+// a downloaded object turned into ready meshes, to draw it moving (balls)
+struct PropMeshes { std::vector<Mesh> mesh; std::vector<Material> mat; Vec3 centre; float k = 1; bool tried = false, ok = false; };
+static const PropMeshes *BallModelMeshes( const char *name )
+{
+	static PropMeshes cache;   // only the volleyball for now
+	if ( !cache.tried )
+	{
+		cache.tried = true;
+		const Model *m = GetProp( name );
+		if ( m )
+		{
+			cache.centre = ( m->bmin + m->bmax ) * 0.5f;
+			float d = fmaxf( m->bmax.x - m->bmin.x, fmaxf( m->bmax.y - m->bmin.y, m->bmax.z - m->bmin.z ) );
+			cache.k = 0.66f / fmaxf( d, 1e-5f );
+			for ( const ModelPart &part : m->parts )
+			{
+				MeshData md;
+				for ( const SkinVertex &sv : part.src )
+				{
+					Vertex v = { sv.p[0], sv.p[1], sv.p[2], sv.n[0], sv.n[1], sv.n[2], sv.uv[0], sv.uv[1] };
+					md.v.push_back( v );
+				}
+				md.i = part.idx;
+				Mesh mesh;
+				mesh.Upload( md );
+				const ModelMaterial &mm = m->mats[part.material >= 0 && part.material < (int)m->mats.size() ? part.material : 0];
+				GLuint tex = mm.tex >= 0 && mm.tex < (int)m->textures.size() ? m->textures[mm.tex] : s_tex.white;
+				cache.mesh.push_back( mesh );
+				cache.mat.push_back( Mat( tex, Vec3( mm.color[0], mm.color[1], mm.color[2] ), 0.6f, 70 ) );
+			}
+			cache.ok = !cache.mesh.empty();
+		}
+	}
+	return cache.ok ? &cache : nullptr;
+}
+
 static Mat4 PinModel( const Pin &pn )
 {
 	if ( !pn.down || pn.fall <= 0 ) return Translate( pn.pos );
@@ -1376,7 +1492,14 @@ static void RenderScene( const Game &g, float time )
 	{
 		GLuint bt = g.cfg.sport == SPORT_BASKETBALL ? s_tex.ballBasket : g.cfg.sport == SPORT_VOLLEYBALL ? s_tex.ballVolley
 				  : g.cfg.sport == SPORT_HANDBALL ? s_tex.ballHand : s_tex.ball;
-		DrawLit( s_ballMesh, ballM, Mat( bt, one, 0.6f, 70 ), one );
+		const PropMeshes *bm = g.cfg.sport == SPORT_VOLLEYBALL ? BallModelMeshes( "balon_voleibol" ) : nullptr;
+		if ( bm )
+		{
+			// the downloaded ball, scaled to the size of the ball of the game (ballM already holds that size for r = 0.33)
+			Mat4 m = Mul( ballM, Mul( Scale( bm->k, bm->k, bm->k ), Translate( bm->centre * -1.0f ) ) );
+			for ( size_t p = 0; p < bm->mesh.size(); p++ ) DrawLit( bm->mesh[p], m, bm->mat[p], one );
+		}
+		else DrawLit( s_ballMesh, ballM, Mat( bt, one, 0.6f, 70 ), one );
 	}
 	if ( g.cart.active )
 	{

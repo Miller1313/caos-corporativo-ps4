@@ -343,4 +343,8 @@ static void LoadFiles( Textures &t )
 	t.futbol = LoadFile( "cancha_futbol" );
 	t.tierra = LoadFile( "tierra_sendero" );
 	t.agua = LoadFile( "agua" );
+	t.pisoAzotea = LoadFile( "piso_azotea" );
+	t.grava = LoadFile( "grava" );
+	t.letrero = LoadFile( "letrero" );
+	if ( GLuint x = LoadFile( "cancha_voleibol" ) ) t.courtVolley = x;
 }

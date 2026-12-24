@@ -1,0 +1,80 @@
+# Azotea al Atardecer — dónde va cada objeto (lo puedes editar tú).
+# Una línea por objeto:   modelo   x   z   giro   medida   alto|ancho   [sombra 1|0]   [subir]
+# Centro de la cancha = 0 0. x a lo largo (la red está en x = 0), z a lo ancho (negativo = norte).
+# La azotea va de x -26 a 26 y de z -19,5 a 19,5. No pongas nada entre x -16..16 y z -10..10.
+# subir: metros extra (negativo = más abajo). Los edificios de la ciudad van hundidos, porque estamos en un techo.
+# La caseta de la escalera, la baranda, el letrero y las luces colgantes los dibuja el juego.
+
+# ---- aires acondicionados (norte) y conductos
+aire_acondicionado  -13.5  -16.3    0   1.6  alto
+aire_acondicionado  -11.4  -16.3    0   1.6  alto
+aire_acondicionado   -9.3  -16.3    0   1.6  alto
+aire_acondicionado   -7.2  -16.3    0   1.6  alto
+aire_acondicionado  -13.5  -14.4    0   1.6  alto
+aire_acondicionado  -11.4  -14.4    0   1.6  alto
+aire_acondicionado   -9.3  -14.4    0   1.6  alto
+aire_acondicionado   -7.2  -14.4    0   1.6  alto
+ventilacion          -3.5  -15.4   90   2.5  ancho
+ventilacion           0    -15.4   90   2.5  ancho
+ventilacion           3.5  -15.4   90   2.5  ancho
+ventilacion           6.5  -13.4    0   2.5  ancho
+ventilacion          20    -4.5     0   2.5  ancho
+ventilacion          20    -1       0   2.5  ancho
+ventilacion          20     2.5     0   2.5  ancho
+ventilacion          21     8.5    90   2.5  ancho
+
+# ---- tanque de agua (noreste)
+tanque_agua          12.4  -15.6    0   5    alto
+
+# ---- antenas sobre la plataforma (noroeste)
+antena              -22   -14      0   8    alto   1   0.5
+parabolica          -20.5  -7.5   60   3    alto   1   0.5
+
+# ---- paneles solares (oeste), sobre la grava
+panel_solar         -22.6   0.5   30   2.6  ancho
+panel_solar         -19.4   0.5   30   2.6  ancho
+panel_solar         -22.6   4.5   30   2.6  ancho
+panel_solar         -19.4   4.5   30   2.6  ancho
+panel_solar         -22.6   8.5   30   2.6  ancho
+panel_solar         -19.4   8.5   30   2.6  ancho
+panel_solar         -22.6  12.5   30   2.6  ancho
+panel_solar         -19.4  12.5   30   2.6  ancho
+
+# ---- terraza (sur): tumbonas, sombrillas, macetas y postes de las luces
+tumbona             -11.4  14.2   60   2    ancho
+tumbona_1            -8.6  15.2   80   2    ancho
+tumbona              -6    15.6   90   2    ancho
+sombrilla            -9.8  17.4    0   2.5  alto
+tumbona_1             6    15.6   90   2    ancho
+tumbona               8.6  15.2  100   2    ancho
+tumbona_1            11.4  14.2  120   2    ancho
+sombrilla             9.8  17.4    0   2.5  alto
+maceta              -15    13.2    0   1.2  alto
+maceta              -15    16.8   60   1.2  alto
+maceta               14.8  13.2  120   1.2  alto
+maceta               14.8  16.8  180   1.2  alto
+maceta               -2    17.8    0   1.0  alto
+maceta                0.5  17.8   90   1.0  alto
+maceta                3    17.8  200   1.0  alto
+poste_luces         -14.4  10.8    0   2.7  alto
+poste_luces          -4    10.8    0   2.7  alto
+poste_luces           4    10.8    0   2.7  alto
+poste_luces          13.9  10.8    0   2.7  alto
+
+# ---- la ciudad alrededor (edificios hundidos: arriba se ve solo su techo)
+edificio_1          -42   -34      0   40   alto   0   -40
+edificio_2          -22   -35     90   34   alto   0   -40
+edificio_3           -4   -36      0   44   alto   0   -40
+edificio_4           13   -34     90   36   alto   0   -40
+edificio_1           31   -35    180   48   alto   0   -40
+edificio_3           48   -30     90   38   alto   0   -40
+edificio_2          -42    33    180   36   alto   0   -40
+edificio_4          -21    35      0   42   alto   0   -40
+edificio_1            0    36     90   34   alto   0   -40
+edificio_3           20    35    180   46   alto   0   -40
+edificio_2           41    34      0   40   alto   0   -40
+edificio_3          -44    -8     90   37   alto   0   -40
+edificio_1          -44    11      0   50   alto   0   -40
+edificio_4           44   -11      0   35   alto   0   -40
+edificio_2           45     8    270   43   alto   0   -40
+edificio_1           46    24     90   36   alto   0   -40

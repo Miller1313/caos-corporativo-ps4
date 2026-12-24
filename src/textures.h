@@ -4,7 +4,7 @@
 
 struct Textures
 {
-	GLuint adoquin, acera, calle, grama, futbol, tierra, agua;   // ground images from modelos/texturas (0 if missing)
+	GLuint adoquin, acera, calle, grama, futbol, tierra, agua, pisoAzotea, grava, letrero;   // ground images from modelos/texturas (0 if missing)
 	bool iceFromFile = false, basketFromFile = false;
 	GLuint white, floorTile, carpet, ice, courtBasket, courtVolley, wood, fabric, ball, ballBasket, ballVolley, ballHand, wall, ceiling, metal, glass, windows;
 	void Create();
