@@ -7,11 +7,59 @@ static float Fm( float a, float b ) { return a + ( b - a ) * ( rand() / (float)R
 static const float DODGE_G = 9.0f;
 static const char *TEAM_UP[2] = { "ROJO", "AZUL" };
 
+// ---------------------------------------------------------------- race circuit
+const std::vector<Vec3> &Game::Track()
+{
+	static std::vector<Vec3> path;
+	if ( path.empty() )
+	{
+		// closed Catmull-Rom through the control points of tools/pista.py (x*0.96, z*0.93), 24 steps each
+		static const float C[][2] = { { 0, -6.2f }, { 7.5f, -6.2f }, { 11.8f, -4.8f }, { 12.2f, -1.5f }, { 9.6f, 1.0f }, { 12.0f, 3.8f }, { 10.0f, 6.2f },
+									  { 6.0f, 6.2f }, { 3.2f, 2.6f }, { -0.2f, 2.6f }, { -3.0f, 6.2f }, { -9.0f, 6.2f }, { -12.2f, 4.0f }, { -12.2f, -0.5f },
+									  { -9.0f, -2.2f }, { -11.6f, -5.0f }, { -7.0f, -6.2f } };
+		const int n = sizeof( C ) / sizeof( C[0] );
+		auto P = [&]( int i ) { i = ( i % n + n ) % n; return Vec3( C[i][0] * 0.96f, 0, C[i][1] * 0.93f ); };
+		for ( int i = 0; i < n; i++ )
+		{
+			Vec3 p0 = P( i - 1 ), p1 = P( i ), p2 = P( i + 1 ), p3 = P( i + 2 );
+			for ( int k = 0; k < 24; k++ )
+			{
+				float t = k / 24.0f, t2 = t * t, t3 = t2 * t;
+				Vec3 q = ( p1 * 2.0f + ( p2 - p0 ) * t + ( p0 * 2.0f - p1 * 5.0f + p2 * 4.0f - p3 ) * t2 + ( p1 * 3.0f - p0 - p2 * 3.0f + p3 ) * t3 ) * 0.5f;
+				path.push_back( q );
+			}
+		}
+	}
+	return path;
+}
+
+int Game::TrackNearest( Vec3 p, int around, int window, float &dist )
+{
+	const std::vector<Vec3> &T = Track();
+	int n = (int)T.size(), best = 0;
+	float bd = 1e9f;
+	for ( int k = -window; k <= window; k++ )
+	{
+		int i = ( ( around + k ) % n + n ) % n;
+		float d = Len2D( T[i] - p );
+		if ( d < bd ) { bd = d; best = i; }
+	}
+	dist = bd;
+	return best;
+}
+
 Vec3 Game::Checkpoint( int i )
 {
-	// counter-clockwise oval around the infield island, checkpoint 0 is the start line
-	float a = -1.5708f + i * ( 6.2832f / CHECKPOINTS );
-	return Vec3( cosf( a ) * 11.3f, 0, sinf( a ) * 5.6f );
+	const std::vector<Vec3> &T = Track();
+	return T[( i * (int)T.size() / CHECKPOINTS ) % T.size()];
+}
+
+Vec3 Game::TrackPad( int k )
+{
+	// turbo pads: on the top straight after the start and on the long bottom-left straight
+	const std::vector<Vec3> &T = Track();
+	float d;
+	return T[TrackNearest( k ? Vec3( -6.0f, 0, 5.77f ) : Vec3( 4.0f, 0, -5.77f ), 0, (int)T.size(), d )];
 }
 
 Vec3 Game::PinSpot( int team, int k )
@@ -48,15 +96,22 @@ void Game::ModeKickoff( int receivingTeam )
 		}
 	if ( s == SPORT_RACE )
 	{
-		// starting grid behind the line, red on the inside
+		// starting grid behind the line, two columns (red on one side, blue on the other)
+		const std::vector<Vec3> &T = Track();
+		int n = (int)T.size();
 		for ( int i = 0; i < PLAYER_COUNT; i++ )
 		{
 			Player &pl = p[i];
 			if ( !pl.active ) continue;
 			int k = i % PLAYERS_PER_TEAM;
-			pl.pos = Vec3( -1.2f - k * 1.6f, 0, -5.6f + ( pl.team == TEAM_RED ? 0.8f : -0.8f ) );
-			pl.heading = 0;
+			int at = ( n - 3 - k * 4 ) % n;
+			Vec3 a = T[at], b = T[( at + 1 ) % n];
+			Vec3 dir = Norm( b - a ), side( -dir.z, 0, dir.x );
+			pl.pos = a + side * ( pl.team == TEAM_RED ? 0.8f : -0.8f );
+			pl.heading = atan2f( dir.z, dir.x );
+			pl.trackIdx = at;
 			pl.checkpoint = 1;
+			pl.laps = 0;
 		}
 	}
 	if ( s == SPORT_ROYALE )
@@ -274,9 +329,12 @@ void Game::ModeBot( int idx, float dt, GameEvents &ev )
 
 	if ( cfg.sport == SPORT_RACE )
 	{
-		Vec3 cp = Checkpoint( pl.checkpoint ), nx = Checkpoint( ( pl.checkpoint + 1 ) % CHECKPOINTS );
-		Vec3 aim = LerpV( cp, nx, Clampf( 1.0f - Len2D( cp - pl.pos ) / 4.0f, 0, 0.6f ) );
-		aim.z += ( role - 1 ) * 0.5f;
+		// follow the centre line a few metres ahead, each bot on its own lane
+		const std::vector<Vec3> &T = Track();
+		int n = (int)T.size();
+		Vec3 a = T[( pl.trackIdx + 9 ) % n], b = T[( pl.trackIdx + 10 ) % n];
+		Vec3 dir = Norm( b - a ), side( -dir.z, 0, dir.x );
+		Vec3 aim = a + side * ( ( role - 1 ) * 0.6f );
 		wish = toward( aim, 0.5f );
 		if ( phase == PH_PLAYING )
 		{
@@ -496,28 +554,23 @@ void Game::ModePhysics( float dt, GameEvents &ev )
 
 	if ( s == SPORT_RACE )
 	{
-		// the infield island pushes chairs out, boost pads on the straights
+		// where each chair is along the circuit; off the asphalt it slows down; turbo pads on two straights
+		const std::vector<Vec3> &T = Track();
+		int n = (int)T.size();
 		for ( int i = 0; i < PLAYER_COUNT; i++ )
 		{
 			Player &pl = p[i];
 			if ( !pl.active ) continue;
-			float ex = pl.pos.x / 8.2f, ez = pl.pos.z / 2.9f;
-			float e = sqrtf( ex * ex + ez * ez );
-			if ( e < 1.0f && e > 1e-3f )
-			{
-				Vec3 n = Norm( Vec3( ex / 8.2f, 0, ez / 2.9f ) );
-				pl.pos = Vec3( pl.pos.x / e, 0, pl.pos.z / e );
-				float v = Dot( pl.vel, n );
-				if ( v < 0 ) pl.vel -= n * ( v * 1.3f );
-			}
+			float dist;
+			int idx = TrackNearest( pl.pos, pl.trackIdx, 20, dist );
+			if ( dist > 3.0f ) idx = TrackNearest( pl.pos, 0, n, dist );   // lost (pushed far away): search the whole circuit
+			pl.trackIdx = idx;
+			if ( dist > TRACK_HALF_W + 0.25f ) pl.vel *= Clampf( 1.0f - 2.6f * dt, 0, 1 );
 			for ( int k = 0; k < 2; k++ )
-			{
-				Vec3 pad( 0, 0, k ? 5.6f : -5.6f );
-				if ( Len2D( pl.pos - pad ) < 1.2f && pl.boostT < 1.0f ) pl.boostT = 1.6f;
-			}
+				if ( Len2D( pl.pos - TrackPad( k ) ) < 1.3f && pl.boostT < 1.0f ) pl.boostT = 1.6f;
 			if ( phase != PH_PLAYING ) continue;
-			Vec3 cp = Checkpoint( pl.checkpoint );
-			if ( Len2D( pl.pos - cp ) < 3.4f )
+			int cpIdx = pl.checkpoint * n / CHECKPOINTS;
+			if ( ( pl.trackIdx - cpIdx + n ) % n < n / 16 )
 			{
 				if ( pl.checkpoint == 0 )
 				{

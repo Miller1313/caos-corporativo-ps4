@@ -1,6 +1,7 @@
 // Game rules and physics for 3 vs 3 sports on office chairs (football and hockey for now).
 // Independent from the console: input comes in as plain numbers, so this file also builds on a PC.
 #pragma once
+#include <vector>
 #include "mathx.h"
 #include "profile.h"
 
@@ -56,7 +57,7 @@ struct Player
 	MatchStats st;
 	int lastHitBy = -1, lives = 2;
 	bool benched = false;      // left in the tiebreak (does not come back)
-	int checkpoint = 0, laps = 0;  // race
+	int checkpoint = 0, laps = 0, trackIdx = 0;  // race
 };
 
 struct Ball
@@ -159,6 +160,11 @@ struct Game
 	bool NoBall() const { return cfg.sport == SPORT_RACE || cfg.sport == SPORT_FLAG || cfg.sport == SPORT_ROYALE; }
 	bool RoundSport() const { return cfg.sport == SPORT_DODGEBALL || cfg.sport == SPORT_ROYALE; }
 	static Vec3 Checkpoint( int i );
+	// race circuit (same centre line as tools/pista.py and the floor image)
+	static const std::vector<Vec3> &Track();
+	static int TrackNearest( Vec3 p, int around, int window, float &dist );
+	static Vec3 TrackPad( int k );
+	static constexpr float TRACK_HALF_W = 1.75f;
 	static Vec3 BaseOf( int team ) { return Vec3( team == TEAM_RED ? -( FIELD_HALF_X - 1.6f ) : FIELD_HALF_X - 1.6f, 0, 0 ); }
 	static Vec3 PinSpot( int team, int k );
 	int Alive( int team ) const;

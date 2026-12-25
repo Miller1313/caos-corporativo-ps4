@@ -274,6 +274,11 @@ static void BuildArena()
 			s_maskSport = SPORT_BIT( SPORT_FOOTBALL );
 			AddStatic( d, Mat( s_tex.futbol, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
+		if ( s_tex.carrera )
+		{
+			s_maskSport = SPORT_BIT( SPORT_RACE );
+			AddStatic( d, Mat( s_tex.carrera, Vec3( 1, 1, 1 ), 0.15f, 20 ), false );
+		}
 		if ( s_tex.quemado )
 		{
 			s_maskSport = SPORT_BIT( SPORT_DODGEBALL );
@@ -284,7 +289,7 @@ static void BuildArena()
 			s_maskSport = SPORT_BIT( SPORT_HANDBALL );
 			AddStatic( d, Mat( s_tex.balonmano, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
-		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | ( s_tex.balonmano ? 0u : SPORT_BIT( SPORT_HANDBALL ) ) | ( s_tex.quemado ? 0u : SPORT_BIT( SPORT_DODGEBALL ) ) | SPORT_BIT( SPORT_RACE ) |
+		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | ( s_tex.balonmano ? 0u : SPORT_BIT( SPORT_HANDBALL ) ) | ( s_tex.quemado ? 0u : SPORT_BIT( SPORT_DODGEBALL ) ) | ( s_tex.carrera ? 0u : SPORT_BIT( SPORT_RACE ) ) |
 		              SPORT_BIT( SPORT_FLAG ) | SPORT_BIT( SPORT_BOWLING ) | SPORT_BIT( SPORT_ROYALE );
 		AddStatic( d, Mat( s_tex.carpet, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		s_maskSport = SPORT_BIT( SPORT_HOCKEY );
@@ -809,65 +814,107 @@ static void BuildCafe()
 	s_maskArena = 0xFFFFFFFFu;
 }
 
-// Estacionamiento: concrete garage with pillars and parked cars
+// Estacionamiento: underground garage with columns, parking bays, a ramp and fluorescent light
 static void BuildParking()
 {
 	s_maskArena = ARENA_BIT( ARENA_PARKING );
 	s_maskSport = 0xFFFFFFFFu;
-	const float HX = 30.0f, HZ = 21.0f, H = 4.2f;
+	const float HX = 28.5f, HZ = 20.5f, H = 4.2f;
 	{
 		MeshData d, lines;
-		d.AddPlane( HX * 2, HZ * 2, HX * 0.4f, HZ * 0.4f );
-		AddStatic( d, Mat( s_tex.floorTile, Vec3( 0.42f, 0.43f, 0.45f ), 0.3f, 30 ), false );
-		for ( int row = -1; row <= 1; row += 2 )
-			for ( int k = -9; k <= 9; k++ ) PLACE( lines, AddBox( 0.12f, 0.02f, 4.5f ), Translate( k * 3.0f, 0.015f, row * 15.5f ) );
-		AddStatic( lines, Mat( s_tex.white, Vec3( 1.0f, 0.85f, 0.1f ), 0.2f, 10, 0.25f ), false );
+		d.AddPlane( HX * 2, HZ * 2, HX * 0.5f, HZ * 0.5f );
+		if ( s_tex.pisoParking ) AddStatic( d, Mat( s_tex.pisoParking, Vec3( 1, 1, 1 ), 0.3f, 30 ), false );
+		else AddStatic( d, Mat( s_tex.floorTile, Vec3( 0.42f, 0.43f, 0.45f ), 0.3f, 30 ), false );
+		// yellow bay lines: north and south rows (cars nose to the wall), west and east columns
+		for ( int k = 0; k < 16; k++ )
+		{
+			float x = -21.4f + k * 2.7f;
+			PLACE( lines, AddBox( 0.1f, 0.02f, 5.0f ), Translate( x, 0.015f, -17.8f ) );
+			PLACE( lines, AddBox( 0.1f, 0.02f, 5.0f ), Translate( x, 0.015f, 17.8f ) );
+		}
+		for ( int k = 0; k < 9; k++ )
+		{
+			float z = -13.4f + k * 2.7f;
+			PLACE( lines, AddBox( 5.0f, 0.02f, 0.1f ), Translate( -25.8f, 0.015f, z ) );
+			if ( z > 4 ) PLACE( lines, AddBox( 5.0f, 0.02f, 0.1f ), Translate( 25.6f, 0.015f, z ) );
+		}
+		// painted arrows (one way around the track area)
+		for ( int k = 0; k < 4; k++ )
+		{
+			static const float ax[4] = { -3, 3, -19, 19 }, az[4] = { -13, 13, 0, 0 };
+			bool horizontal = k < 2;
+			PLACE( lines, AddBox( horizontal ? 2.2f : 0.25f, 0.02f, horizontal ? 0.25f : 2.2f ), Translate( ax[k], 0.015f, az[k] ) );
+		}
+		AddStatic( lines, Mat( s_tex.white, Vec3( 1.0f, 0.82f, 0.1f ), 0.2f, 10, 0.2f ), false );
 	}
-	{
-		MeshData w, c, pillars, bands;
-		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, -HZ ) );
-		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, HZ ) );
-		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( -HX, H / 2, 0 ) );
-		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( HX, H / 2, 0 ) );
+	{	// walls, low slab ceiling, columns with yellow bands, the ramp in the north-east corner
+		MeshData w, c, pillars, bands, ramp, curbs;
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.4f ), Translate( 0, H / 2, -HZ ) );
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.4f ), Translate( 0, H / 2, HZ ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.4f ), Translate( -HX, H / 2, 0 ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.4f ), Translate( HX, H / 2, 0 ) );
 		PLACE( c, AddBox( HX * 2, 0.4f, HZ * 2, 0.4f ), Translate( 0, H + 0.2f, 0 ) );
-		for ( int k = -3; k <= 3; k++ )
-			for ( int r = -1; r <= 1; r += 2 )
+		static const float colX[4] = { -14.3f, -5.1f, 5.4f, 13.1f };
+		for ( int k = 0; k < 4; k++ )
+			for ( int s = -1; s <= 1; s += 2 )
 			{
-				PLACE( pillars, AddBox( 0.8f, H, 0.8f, 0.3f ), Translate( k * 9.0f, H / 2, r * 12.0f ) );
-				PLACE( bands, AddBox( 0.84f, 0.5f, 0.84f ), Translate( k * 9.0f, 0.6f, r * 12.0f ) );
+				PLACE( pillars, AddBox( 0.8f, H, 0.8f, 0.3f ), Translate( colX[k], H / 2, s * 14.2f ) );
+				PLACE( bands, AddBox( 0.84f, 0.5f, 0.84f ), Translate( colX[k], 0.6f, s * 14.2f ) );
 			}
-		AddStatic( w, Mat( s_tex.wall, Vec3( 0.55f, 0.56f, 0.58f ), 0.05f, 10 ), false );
-		AddStatic( pillars, Mat( s_tex.wall, Vec3( 0.68f, 0.68f, 0.7f ), 0.05f, 10 ), true );
+		for ( int s = -1; s <= 1; s += 2 )
+		{
+			PLACE( pillars, AddBox( 0.8f, H, 0.8f, 0.3f ), Translate( -21.3f, H / 2, s * 8.0f ) );
+			PLACE( bands, AddBox( 0.84f, 0.5f, 0.84f ), Translate( -21.3f, 0.6f, s * 8.0f ) );
+		}
+		PLACE( pillars, AddBox( 0.8f, H, 0.8f, 0.3f ), Translate( 19.7f, H / 2, 7.8f ) );
+		PLACE( bands, AddBox( 0.84f, 0.5f, 0.84f ), Translate( 19.7f, 0.6f, 7.8f ) );
+		// ramp going up to the street through the east wall
+		PLACE( ramp, AddBox( 9.0f, 0.3f, 5.6f ), Mul( Translate( 24.0f, 1.5f, -17.4f ), RotZ( 0.36f ) ) );
+		PLACE( curbs, AddBox( 9.0f, 0.5f, 0.3f ), Mul( Translate( 24.0f, 1.8f, -14.6f ), RotZ( 0.36f ) ) );
+		// concrete wheel stops in front of the parked cars
+		for ( int k = 0; k < 15; k++ )
+		{
+			float x = -20.05f + k * 2.7f;
+			PLACE( curbs, AddBox( 1.7f, 0.15f, 0.25f ), Translate( x, 0.075f, -19.0f ) );
+			PLACE( curbs, AddBox( 1.7f, 0.15f, 0.25f ), Translate( x, 0.075f, 19.0f ) );
+		}
+		if ( s_tex.paredParking ) AddStatic( w, Mat( s_tex.paredParking, Vec3( 0.9f, 0.9f, 0.9f ), 0.1f, 10 ), false );
+		else AddStatic( w, Mat( s_tex.wall, Vec3( 0.55f, 0.56f, 0.58f ), 0.05f, 10 ), false );
+		AddStatic( pillars, Mat( s_tex.wall, Vec3( 0.7f, 0.7f, 0.72f ), 0.05f, 10 ), true );
 		AddStatic( bands, Mat( s_tex.white, Vec3( 1.0f, 0.8f, 0.05f ), 0.3f, 20, 0.1f ), false );
+		AddStatic( ramp, Mat( s_tex.pisoParking ? s_tex.pisoParking : s_tex.floorTile, Vec3( 0.8f, 0.8f, 0.8f ), 0.2f, 20 ), true );
+		AddStatic( curbs, Mat( s_tex.wall, Vec3( 0.8f, 0.78f, 0.72f ), 0.05f, 10 ), true );
 		s_roof = true;
-		AddStatic( c, Mat( s_tex.wall, Vec3( 0.5f, 0.5f, 0.52f ), 0.0f, 4 ), false );
+		AddStatic( c, Mat( s_tex.techoParking ? s_tex.techoParking : s_tex.wall, s_tex.techoParking ? Vec3( 0.85f, 0.85f, 0.85f ) : Vec3( 0.5f, 0.5f, 0.52f ), 0.0f, 4 ), false );
 		s_roof = false;
 	}
-	{	// parked cars and the strip lights
-		MeshData body[4], glass, tires, lights;
-		srand( 31 );
-		for ( int row = -1; row <= 1; row += 2 )
-			for ( int k = -9; k <= 8; k++ )
-			{
-				if ( rand() % 3 == 0 ) continue;
-				float x = k * 3.0f + 1.5f, z = row * 15.5f;
-				MeshData &b = body[rand() % 4];
-				PLACE( b, AddBox( 1.8f, 0.7f, 4.0f ), Translate( x, 0.6f, z ) );
-				PLACE( b, AddBox( 1.6f, 0.55f, 2.0f ), Translate( x, 1.2f, z + row * 0.3f ) );
-				PLACE( glass, AddBox( 1.62f, 0.4f, 1.9f ), Translate( x, 1.22f, z + row * 0.3f ) );
-				for ( int a = -1; a <= 1; a += 2 )
-					for ( int c2 = -1; c2 <= 1; c2 += 2 ) PLACE( tires, AddBox( 0.25f, 0.6f, 0.6f ), Translate( x + a * 0.85f, 0.3f, z + c2 * 1.3f ) );
-			}
-		for ( int k = -4; k <= 4; k++ ) PLACE( lights, AddBox( 2.4f, 0.06f, 0.25f ), Translate( k * 6.5f, H - 0.05f, 0 ) );
-		for ( int k = -4; k <= 4; k++ ) PLACE( lights, AddBox( 2.4f, 0.06f, 0.25f ), Translate( k * 6.5f, H - 0.05f, 8 ) );
-		for ( int k = -4; k <= 4; k++ ) PLACE( lights, AddBox( 2.4f, 0.06f, 0.25f ), Translate( k * 6.5f, H - 0.05f, -8 ) );
-		static const Vec3 paint[4] = { Vec3( 0.75f, 0.08f, 0.08f ), Vec3( 0.9f, 0.9f, 0.92f ), Vec3( 0.08f, 0.12f, 0.35f ), Vec3( 0.12f, 0.12f, 0.13f ) };
-		for ( int k = 0; k < 4; k++ ) AddStatic( body[k], Mat( s_tex.metal, paint[k], 0.95f, 150 ), true );
-		AddStatic( glass, Mat( s_tex.glass, Vec3( 0.15f, 0.2f, 0.25f ), 0.95f, 160 ), false );
-		AddStatic( tires, Mat( s_tex.white, Vec3( 0.04f, 0.04f, 0.04f ), 0.2f, 20 ), false );
+	{	// fluorescent tubes and a green EXIT light over the ramp
+		MeshData lights, exitSign;
+		for ( int z = -1; z <= 1; z++ )
+			for ( int k = -4; k <= 4; k++ ) PLACE( lights, AddBox( 2.4f, 0.06f, 0.25f ), Translate( k * 6.3f, H - 0.05f, z * 8.0f ) );
+		for ( int k = -3; k <= 3; k++ )
+			for ( int s = -1; s <= 1; s += 2 ) PLACE( lights, AddBox( 2.4f, 0.06f, 0.25f ), Translate( k * 6.3f, H - 0.05f, s * 17.5f ) );
+		PLACE( exitSign, AddBox( 1.2f, 0.4f, 0.08f ), Translate( 20.0f, 3.4f, -19.9f ) );
+		PLACE( exitSign, AddBox( 0.08f, 0.4f, 1.2f ), Translate( -28.1f, 3.4f, 0 ) );
 		s_roof = true;
 		AddStatic( lights, Mat( s_tex.white, Vec3( 0.9f, 0.97f, 1.0f ), 0, 4, 1.4f ), false );
 		s_roof = false;
+		AddStatic( exitSign, Mat( s_tex.white, Vec3( 0.1f, 0.9f, 0.35f ), 0, 4, 1.4f ), false );
+	}
+	if ( LoadLayout( "estacionamiento" ) == 0 )
+	{	// parked cars made of boxes when there are no models
+		MeshData body, glass;
+		srand( 31 );
+		for ( int row = -1; row <= 1; row += 2 )
+			for ( int k = 0; k < 14; k++ )
+			{
+				if ( rand() % 3 == 0 ) continue;
+				float x = -20.05f + k * 2.7f, z = row * 17.4f;
+				PLACE( body, AddBox( 1.8f, 0.7f, 4.0f ), Translate( x, 0.6f, z ) );
+				PLACE( glass, AddBox( 1.62f, 0.45f, 1.9f ), Translate( x, 1.2f, z ) );
+			}
+		AddStatic( body, Mat( s_tex.metal, Vec3( 0.6f, 0.1f, 0.1f ), 0.95f, 150 ), true );
+		AddStatic( glass, Mat( s_tex.glass, Vec3( 0.15f, 0.2f, 0.25f ), 0.95f, 160 ), false );
 	}
 	s_maskArena = 0xFFFFFFFFu;
 }
@@ -1038,30 +1085,40 @@ static void BuildModeProps()
 		for ( int s = -1; s <= 1; s += 2 ) PLACE( l, AddBox( 0.12f, 0.02f, FIELD_HALF_Z * 2, 1 ), Translate( s * 0.75f, 0.02f, 0 ) );
 		AddStatic( l, Mat( s_tex.white, Vec3( 1, 0.85f, 0.2f ), 0.2f, 10, 0.4f ), false );
 	}
-	{	// Carrera: infield island with plants, start line, boost pads and cones on the checkpoints
+	{	// Carrera: the circuit of Game::Track(). With the floor image the asphalt is painted; without it, a dark ribbon
 		s_maskSport = SPORT_BIT( SPORT_RACE );
-		MeshData island, rim, plants, line, pads, cones;
-		PLACE( island, AddCylinder( 1.0f, 0.35f, 48 ), Scale( 7.9f, 1, 2.6f ) );
-		PLACE( rim, AddCylinder( 1.0f, 0.12f, 48, false ), Mul( Translate( 0, 0.33f, 0 ), Scale( 8.2f, 1, 2.9f ) ) );
-		for ( int k = -3; k <= 3; k++ )
+		const std::vector<Vec3> &T = Game::Track();
+		int n = (int)T.size();
+		if ( !s_tex.carrera )
 		{
-			PLACE( plants, AddSphere( 0.55f, 8, 12 ), Mul( Translate( k * 2.0f, 0.75f, 0 ), Scale( 1, 1.2f, 1 ) ) );
-			PLACE( plants, AddSphere( 0.35f, 6, 10 ), Translate( k * 2.0f + 0.9f, 0.6f, ( k & 1 ) ? 0.9f : -0.9f ) );
+			MeshData road;
+			for ( int i = 0; i <= n; i++ )
+			{
+				Vec3 a = T[i % n], b = T[( i + 1 ) % n];
+				Vec3 dir = Norm( b - a ), side( -dir.z, 0, dir.x );
+				Vec3 l = a + side * Game::TRACK_HALF_W, r = a - side * Game::TRACK_HALF_W;
+				Vertex vl = { l.x, 0.02f, l.z, 0, 1, 0, 0, i * 0.5f }, vr = { r.x, 0.02f, r.z, 0, 1, 0, 1, i * 0.5f };
+				road.v.push_back( vl );
+				road.v.push_back( vr );
+				if ( i < n )
+				{
+					uint16_t k = (uint16_t)( i * 2 );
+					uint16_t q[6] = { k, (uint16_t)( k + 2 ), (uint16_t)( k + 1 ), (uint16_t)( k + 1 ), (uint16_t)( k + 2 ), (uint16_t)( k + 3 ) };
+					for ( int j = 0; j < 6; j++ ) road.i.push_back( q[j] );
+				}
+			}
+			AddStatic( road, Mat( s_tex.white, Vec3( 0.16f, 0.16f, 0.18f ), 0.2f, 20 ), false );
 		}
-		for ( int k = 0; k < 10; k++ ) PLACE( line, AddBox( 0.45f, 0.02f, 0.45f ), Translate( ( k & 1 ) ? 0.22f : -0.22f, 0.025f, -8.0f + k * 0.45f ) );
-		for ( int k = 0; k < 2; k++ ) PLACE( pads, AddBox( 2.0f, 0.03f, 1.6f ), Translate( 0, 0.03f, k ? 5.6f : -5.6f ) );
-		for ( int i = 1; i < CHECKPOINTS; i++ )
+		MeshData pads;
+		for ( int k = 0; k < 2; k++ )
 		{
-			Vec3 c = Game::Checkpoint( i );
-			Vec3 out = Norm( Vec3( c.x / 121.0f, 0, c.z / 31.0f ) );
-			PLACE( cones, AddCylinder( 0.18f, 0.5f, 10 ), Translate( c + out * 2.6f ) );
+			float d;
+			Vec3 p = Game::TrackPad( k );
+			int i = Game::TrackNearest( p, 0, n, d );
+			Vec3 dir = Norm( T[( i + 1 ) % n] - T[i] );
+			PLACE( pads, AddBox( 1.8f, 0.03f, 1.4f ), Mul( Translate( p.x, 0.03f, p.z ), RotY( -atan2f( dir.z, dir.x ) ) ) );
 		}
-		AddStatic( island, Mat( s_tex.wood, Vec3( 0.75f, 0.6f, 0.45f ), 0.3f, 30 ), true );
-		AddStatic( rim, Mat( s_tex.white, Vec3( 0.95f, 0.95f, 0.95f ), 0.3f, 20 ), false );
-		AddStatic( plants, Mat( s_tex.fabric, Vec3( 0.2f, 0.55f, 0.18f ), 0.15f, 20 ), true );
-		AddStatic( line, Mat( s_tex.white, Vec3( 0.95f, 0.95f, 0.95f ), 0.2f, 10 ), false );
 		AddStatic( pads, Mat( s_tex.white, Vec3( 0.2f, 0.9f, 1.0f ), 0.4f, 30, 1.1f ), false );
-		AddStatic( cones, Mat( s_tex.white, Vec3( 1.0f, 0.45f, 0.05f ), 0.4f, 30, 0.2f ), true );
 	}
 	{	// Bandera: a glowing base circle for each team
 		s_maskSport = SPORT_BIT( SPORT_FLAG );

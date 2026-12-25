@@ -1,0 +1,90 @@
+# Estacionamiento — dónde va cada objeto (lo puedes editar tú).
+# Una línea por objeto:   modelo   x   z   giro   medida   alto|ancho   [sombra 1|0]   [subir]
+# Centro de la pista = 0 0. x a lo largo, z a lo ancho (negativo = norte). El estacionamiento va de x -28,5 a 28,5 y de z -20,5 a 20,5.
+# No pongas nada entre x -16..16 y z -10..10. La rampa está en la esquina noreste.
+# Columnas, topes, rampa, líneas amarillas, luces y letreros de salida los dibuja el juego.
+# carro_1, carro_3 y moto son largos de norte a sur con giro 0; carro_2 es largo de este a oeste (súmale 90).
+
+# ---- carros del norte (de trompa contra la pared)
+carro_3    -20.05 -17.40     0   4.8 ancho
+carro_2    -17.35 -17.40    90   4.6 ancho
+carro_1    -14.65 -17.40     0   4.3 ancho
+carro_4    -11.95 -17.40     0   3.2 ancho
+carro_4     -6.55 -17.40     0   3.2 ancho
+carro_3     -3.85 -17.40     0   4.8 ancho
+carro_1     -1.15 -17.40     0   4.3 ancho
+carro_1      1.55 -17.40     0   4.3 ancho
+carro_1      6.95 -17.40     0   4.3 ancho
+carro_4      9.65 -17.40     0   3.2 ancho
+carro_2     12.35 -17.40    90   4.6 ancho
+carro_1     15.05 -17.40     0   4.3 ancho
+
+# ---- carros del sur
+carro_3    -20.05  17.40   180   4.8 ancho
+carro_2    -17.35  17.40   270   4.6 ancho
+carro_2    -11.95  17.40   270   4.6 ancho
+carro_3     -9.25  17.40   180   4.8 ancho
+carro_1     -6.55  17.40   180   4.3 ancho
+carro_2     -3.85  17.40   270   4.6 ancho
+carro_3      1.55  17.40   180   4.8 ancho
+carro_1      4.25  17.40   180   4.3 ancho
+carro_2      6.95  17.40   270   4.6 ancho
+carro_2      9.65  17.40   270   4.6 ancho
+carro_3     15.05  17.40   180   4.8 ancho
+
+# ---- carros del oeste y del este
+carro_3    -25.80 -12.05    90   4.8 ancho
+carro_2    -25.80  -9.35   180   4.6 ancho
+carro_2    -25.80  -6.65   180   4.6 ancho
+carro_2    -25.80  -1.25   180   4.6 ancho
+carro_1    -25.80   1.45    90   4.3 ancho
+carro_2    -25.80   4.15   180   4.6 ancho
+carro_4     25.60   6.85   270   3.2 ancho
+carro_3     25.60   9.55   270   4.8 ancho
+carro_3     25.60  12.25   270   4.8 ancho
+
+# ---- motos (suroeste)
+moto       -26.3   11.6    90   2.1  ancho
+moto       -26.3   13.2    90   2.1  ancho
+moto       -26.3   14.8    90   2.1  ancho
+moto      -23.4   19.0     0   2.1  ancho
+moto      -22.2   19.0     0   2.1  ancho
+moto      -21.0   19.0     0   2.1  ancho
+
+# ---- garita con su barrera (noreste, junto a la rampa)
+garita      15.8  -12.6     0   6.5  ancho
+
+# ---- conos y barreras de concreto (este)
+cono        20.2   -7.4    31   0.7  alto
+cono        21.4   -7.6    60   0.7  alto
+cono        22.6   -7.2    35   0.7  alto
+cono        23.8   -7.5    11   0.7  alto
+cono        20.6   -5.6    70   0.7  alto
+cono        24.6   -5.8    38   0.7  alto
+cono        20.4   -3.6     0   0.7  alto
+cono        24.8   -3.8    37   0.7  alto
+cono        21.2   -2.2    73   0.7  alto
+cono        23.6   -2.1    90   0.7  alto
+barrera_concreto  22.4  -5.6   20   3    ancho
+barrera_concreto  22.6  -3.6  -15   3    ancho
+barrera_concreto  21.6   0.6    0   3    ancho
+barrera_concreto  24.4   0.6    0   3    ancho
+barrera_concreto  25.8   2.8   90   3    ancho
+
+# ---- extintores en las columnas (del lado de la pista)
+extintor   -14.3  -13.7   180   0.7  alto   0   0.9
+extintor   -14.3   13.7     0   0.7  alto   0   0.9
+extintor    -5.1  -13.7   180   0.7  alto   0   0.9
+extintor    -5.1   13.7     0   0.7  alto   0   0.9
+extintor     5.4  -13.7   180   0.7  alto   0   0.9
+extintor     5.4   13.7     0   0.7  alto   0   0.9
+extintor    13.1  -13.7   180   0.7  alto   0   0.9
+extintor    13.1   13.7     0   0.7  alto   0   0.9
+extintor  -20.8   -8.0   -90   0.7  alto   0   0.9
+extintor  -20.8    8.0   -90   0.7  alto   0   0.9
+
+# ---- botes de basura
+bote_basura 26.4 -11.8   -90   1.8  ancho
+bote_basura 26.4  -9.2   -90   1.8  ancho
+bote_basura 26.8  -1.6   -90   1.8  ancho
+bote_basura -27.0  17.0   90   1.8  ancho

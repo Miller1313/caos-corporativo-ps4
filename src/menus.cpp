@@ -1176,7 +1176,7 @@ void Menu::DrawHud( const Game &g, const Mat4 &vp, const char *const *names, flo
 			snprintf( b, sizeof( b ), "ZONA %.0f m  ·  TUS VIDAS: %d", g.zoneR, g.p[g.human].lives + 1 );
 			bc = Len2D( g.p[g.human].pos ) > g.zoneR - 1.0f ? C::Circle : C::White;
 		}
-		if ( g.cfg.sport == SPORT_RACE && g.human >= 0 ) snprintf( b, sizeof( b ), "TUS VUELTAS: %d  ·  SIGUE LOS CONOS", g.p[g.human].laps );
+		if ( g.cfg.sport == SPORT_RACE && g.human >= 0 ) snprintf( b, sizeof( b ), "TUS VUELTAS: %d  ·  NO TE SALGAS DE LA PISTA", g.p[g.human].laps );
 		if ( g.cfg.sport == SPORT_FLAG && g.human >= 0 )
 		{
 			int me = g.cfg.humanTeam;
