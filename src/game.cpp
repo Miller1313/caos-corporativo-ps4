@@ -1,5 +1,6 @@
 #include "game.h"
 #include "playa.h"
+#include "circuito.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +33,7 @@ void Game::Start( const MatchConfig &c )
 {
 	cfg = c;
 	if ( c.sport == SPORT_FLAG ) cfg.arena = ARENA_PLAYA_ID;   // Bandera siempre en el mapa grande de la playa
+	if ( c.sport == SPORT_RACE ) cfg.arena = ARENA_CIRCUITO_ID; // Carrera siempre en el circuito urbano
 	score[0] = score[1] = 0;
 	clock = c.minutes * 60.0f;
 	stage = 0;
@@ -56,6 +58,8 @@ void Game::Start( const MatchConfig &c )
 		p[i] = Player();
 		p[i].team = i < PLAYERS_PER_TEAM ? TEAM_RED : TEAM_BLUE;
 		p[i].human = i == human || i == human2;
+		// 1 vs 1 without bots: everybody else stays on the bench
+		if ( c.noBots && !c.demo && human2 >= 0 && !p[i].human ) { p[i].active = false; p[i].benched = true; p[i].pos = Vec3( 0, -50, 0 ); }
 	}
 	Kickoff( Frand( 0, 1 ) < 0.5f ? TEAM_RED : TEAM_BLUE );
 	phase = PH_COUNTDOWN;
@@ -273,6 +277,9 @@ void Game::UpdateBot( int idx, float dt, GameEvents &ev )
 		for ( int k = 0; k < PINS; k++ ) if ( !pins[rival][k].down ) { c += pins[rival][k].pos; n++; }
 		goal = n ? c * ( 1.0f / n ) : PinSpot( rival, 0 );
 		ownGoal = PinSpot( pl.team, 0 );
+		// the ball went past the bins (between them and the wall): first bring it back to the lane
+		float pinsX = PinSpot( rival, 0 ).x;
+		if ( side * ball.pos.x > side * pinsX + 1.9f ) goal = Vec3( pinsX - side * 7.0f, 0, 0 );
 	}
 	float rate = cfg.rules == RULES_CHAOS ? 2.0f : 1.0f;
 
@@ -308,7 +315,10 @@ void Game::UpdateBot( int idx, float dt, GameEvents &ev )
 		Vec3 toBall = ball.pos - pl.pos;
 		toBall.y = 0;
 		float aligned = Dot( Norm( toBall ), toGoal );
-		if ( Len2D( toBehind ) > 0.7f && aligned < 0.6f )
+		// ball against the boards: there is no room to get behind it, just go and hit it out
+		bool wallBall = fabsf( ball.pos.x ) > FIELD_HALF_X - 1.0f || fabsf( ball.pos.z ) > FIELD_HALF_Z - 0.9f;
+		if ( wallBall && Len2D( toBall ) < 3.0f ) wish = Norm( toBall );
+		else if ( Len2D( toBehind ) > 0.7f && aligned < 0.6f )
 		{
 			Vec3 sideStep( -toGoal.z, 0, toGoal.x );
 			if ( Dot( sideStep, pl.pos - ball.pos ) < 0 ) sideStep = sideStep * -1.0f;
@@ -330,15 +340,26 @@ void Game::UpdateBot( int idx, float dt, GameEvents &ev )
 				if ( p[i].active && p[i].team != pl.team && Len2D( p[i].pos - pl.pos ) < 2.2f && Dot( Norm( p[i].pos - pl.pos ), toGoal ) > 0.5f ) blocked = true;
 			if ( blocked && distGoal > 7 && Frand( 0, 1 ) < 0.5f && TryPass( pl, toGoal, ev ) )
 				pl.kickCooldown += Frand( 0.2f, 0.5f );
-			else if ( aligned > 0.55f )
+			else if ( aligned > 0.55f || ( wallBall && aligned > -0.4f ) )
 			{
-				float spread = AIM_SPREAD[cfg.difficulty];
+				float spread = AIM_SPREAD[cfg.difficulty] * ( cfg.sport == SPORT_BOWLING ? 0.6f : 1.0f );
 				Vec3 aim = goal + Vec3( 0, 0, Frand( -spread, spread ) ) - ball.pos;
 				float power = distGoal < 9.0f ? Frand( 13.0f, 17.0f ) : Frand( 9.0f, 13.0f );
-				if ( TryKick( pl, power, distGoal > 12.0f ? Frand( 1.0f, 4.0f ) : Frand( 0.0f, 1.5f ), aim, ev ) )
+				float lift = distGoal > 12.0f ? Frand( 1.0f, 4.0f ) : Frand( 0.0f, 1.5f );
+				if ( cfg.sport == SPORT_BOWLING ) { power = Clampf( 10.0f + distGoal * 0.6f, 12.0f, 17.0f ); lift = 0; }
+				if ( TryKick( pl, power, lift, aim, ev ) )
 					pl.kickCooldown += Frand( 0.1f, cfg.difficulty == DIFF_EASY ? 0.8f : 0.5f );
 			}
 		}
+	}
+	else if ( cfg.sport == SPORT_BOWLING )
+	{
+		// bowling: the others wait calmly, one in front of our bins, one in the middle of the lane
+		int role = idx % PLAYERS_PER_TEAM;
+		Vec3 spot = role == 1 ? Vec3( -side * 7.8f, 0, Clampf( ball.pos.z * 0.6f, -3.5f, 3.5f ) ) : Vec3( side * 1.5f, 0, ( role == 2 ? 4.0f : -4.0f ) );
+		Vec3 to = spot - pl.pos;
+		to.y = 0;
+		wish = Len2D( to ) > 0.5f ? Norm( to ) * Clampf( Len2D( to ) * 0.4f, 0.25f, 0.9f ) : Vec3();
 	}
 	else
 	{
@@ -358,6 +379,53 @@ void Game::UpdateBot( int idx, float dt, GameEvents &ev )
 		wish = Len2D( to ) > 0.4f ? Norm( to ) * Clampf( Len2D( to ) * 0.5f, 0.3f, 1.0f ) : Vec3();
 	}
 	MovePlayer( pl, wish, false, dt );
+}
+
+// R1 imán: atrae la pelota (o al rival en los modos sin pelota) con fuerza durante unos segundos
+void Game::Magnet( float dt )
+{
+	for ( int i = 0; i < PLAYER_COUNT; i++ )
+	{
+		Player &pl = p[i];
+		if ( pl.magnetT <= 0 || pl.fallen || !pl.active || pl.Stunned() ) continue;
+		Vec3 fwd( cosf( pl.heading ), 0, sinf( pl.heading ) );
+		if ( NoBall() )
+		{
+			// no ball: nearby rivals are dragged towards you (to bump them, or to keep the thief close)
+			for ( int j = 0; j < PLAYER_COUNT; j++ )
+			{
+				Player &q = p[j];
+				if ( !q.active || q.team == pl.team || q.fallen || q.airT > 0 || q.blastT > 0 ) continue;
+				Vec3 d = pl.pos - q.pos;
+				d.y = 0;
+				float l = Len2D( d );
+				if ( l < 7.5f && l > 1.4f ) q.vel += d * ( 1.0f / l ) * ( 9.0f * dt );
+			}
+			continue;
+		}
+		if ( HeldSport() && holder >= 0 && p[holder].team != pl.team && Len2D( p[holder].pos - pl.pos ) < 3.2f && stealCd <= 0 )
+		{
+			holder = i;   // the magnet pulls the ball out of the rival's hands
+			holdT = 0;
+			stealCd = 0.8f;
+			pl.st.steals++;
+			continue;
+		}
+		if ( holder >= 0 || ( Dodge() && dodgeLive ) ) continue;
+		Vec3 front = pl.pos + fwd * ( CHAIR_R + ballR + 0.08f );
+		Vec3 d = front - ball.pos;
+		d.y = 0;
+		float l = Len2D( d );
+		float reach = Volley() ? 4.5f : 6.5f;
+		if ( l < reach && ball.pos.y < ( Volley() ? 3.5f : 1.4f ) )
+		{
+			float k = Volley() ? 3.0f : 9.0f;
+			ball.vel.x += ( pl.vel.x + d.x * k - ball.vel.x ) * Clampf( 6.0f * dt, 0, 1 );
+			ball.vel.z += ( pl.vel.z + d.z * k - ball.vel.z ) * Clampf( 6.0f * dt, 0, 1 );
+			if ( !Volley() && l < 1.2f && ball.lastTouch != i ) Touch( i );
+			break;
+		}
+	}
 }
 
 void Game::Physics( float dt, GameEvents &ev )
@@ -392,11 +460,16 @@ void Game::Physics( float dt, GameEvents &ev )
 			continue;
 		}
 		pl.pos += pl.vel * dt;
-		float lx = FIELD_HALF_X + 1.6f, lz = FIELD_HALF_Z + 1.2f;
+		if ( RaceMap() ) { Circuito::Collide( pl.pos, pl.vel, CHAIR_R ); continue; }
+		// the boards hold the chairs inside the court; only the goal mouth lets you into the net
+		float lz = FIELD_HALF_Z - CHAIR_R + 0.04f;
+		float lx = FIELD_HALF_X - CHAIR_R + 0.04f;
+		if ( GoalSport() && fabsf( pl.pos.z ) < GOAL_HALF_W - CHAIR_R * 0.6f ) lx = FIELD_HALF_X + GOAL_DEPTH - CHAIR_R;
 		if ( pl.pos.x < -lx ) { pl.pos.x = -lx; pl.vel.x *= -0.3f; }
 		if ( pl.pos.x > lx ) { pl.pos.x = lx; pl.vel.x *= -0.3f; }
 		if ( pl.pos.z < -lz ) { pl.pos.z = -lz; pl.vel.z *= -0.3f; }
 		if ( pl.pos.z > lz ) { pl.pos.z = lz; pl.vel.z *= -0.3f; }
+		if ( fabsf( pl.pos.x ) > FIELD_HALF_X - CHAIR_R + 0.1f ) { float gz = GOAL_HALF_W - CHAIR_R * 0.6f; pl.pos.z = Clampf( pl.pos.z, -gz, gz ); }   // inside the net
 		if ( Volley() || Dodge() )
 		{
 			if ( pl.team == TEAM_RED && pl.pos.x > -0.75f ) { pl.pos.x = -0.75f; pl.vel.x = 0; }
@@ -439,6 +512,7 @@ void Game::Physics( float dt, GameEvents &ev )
 			}
 		}
 
+	Magnet( dt );
 	if ( Volley() ) { VolleyPhysics( dt, ev ); return; }
 	if ( Dodge() || NoBall() ) { ModePhysics( dt, ev ); return; }
 	if ( HeldSport() ) { HeldPhysics( dt, ev ); if ( holder >= 0 ) return; }
@@ -464,22 +538,6 @@ void Game::Physics( float dt, GameEvents &ev )
 	{
 		float f = Clampf( 1.0f - 0.08f * dt, 0, 1 );
 		b.vel.x *= f; b.vel.z *= f;
-	}
-
-	for ( int i = 0; i < PLAYER_COUNT; i++ )
-	{
-		Player &pl = p[i];
-		if ( pl.magnetT <= 0 || pl.fallen || !pl.active ) continue;
-		Vec3 front = pl.pos + Vec3( cosf( pl.heading ), 0, sinf( pl.heading ) ) * ( CHAIR_R + ballR + 0.08f );
-		Vec3 d = front - b.pos;
-		d.y = 0;
-		if ( Len2D( d ) < 3.2f && b.pos.y < 0.9f )
-		{
-			b.vel.x = pl.vel.x + d.x * 8.0f;
-			b.vel.z = pl.vel.z + d.z * 8.0f;
-			if ( ball.lastTouch != i ) Touch( i );
-			break;
-		}
 	}
 
 	if ( b.pos.z > FIELD_HALF_Z - ballR ) { b.pos.z = FIELD_HALF_Z - ballR; b.vel.z = -fabsf( b.vel.z ) * 0.7f; ev.bounced = true; }

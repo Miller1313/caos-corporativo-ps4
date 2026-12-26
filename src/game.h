@@ -22,7 +22,7 @@ static const float NET_H = 2.1f;
 enum Skill { SK_TURBO, SK_MAGNET, SK_CHAOS, SK_COUNT };
 // Bandera en la playa: trampas que se sacan de los cofres, se acumulan y se usan con triángulo
 enum TrapType { TR_MINA, TR_FLECHA, TR_BANANA, TR_PEGAMENTO, TR_RED, TR_RESORTE, TR_BARRICADA, TR_CANGREJO, TR_COUNT };
-enum { TRAP_MAX_EACH = 3, TRAP_MAX_TOTAL = 8, TRAP_OBJS = 40, ARENA_PLAYA_ID = 8 };
+enum { TRAP_MAX_EACH = 3, TRAP_MAX_TOTAL = 8, TRAP_OBJS = 40, ARENA_PLAYA_ID = 8, ARENA_CIRCUITO_ID = 9 };
 extern const char *TRAP_NAMES[TR_COUNT];
 extern const char *TRAP_HINTS[TR_COUNT];
 enum Phase { PH_COUNTDOWN, PH_PLAYING, PH_GOAL, PH_END };
@@ -34,6 +34,8 @@ struct MatchConfig
 	bool events = true;
 	int humanTeam = TEAM_RED;
 	int human2Team = -1;      // second controller: its team, -1 = nobody
+	bool noBots = false;      // multijugador 1 vs 1: only the two real players
+	int char2 = -1, chair2 = -1;   // character and chair of player 2 (indices, -1 = automatic)
 	bool demo = false;          // all bots, never ends (menu background)
 	int arena = 0;
 };
@@ -72,6 +74,7 @@ struct Player
 	float wigX = 0, wigY = 0;
 	Vec3 wp, wpGoal;            // bots: next point of their path
 	float wpT = 0, trapThink = 0;
+	int route = -1, gap = 0, routeStage = 0;   // bots attacking on the beach: which route and which way into the base
 	int TrapTotal() const { int n = 0; for ( int k = 0; k < TR_COUNT; k++ ) n += traps[k]; return n; }
 	bool Stunned() const { return frozenT > 0 || netT > 0 || airT > 0 || blastT > 0; }
 };
@@ -202,9 +205,10 @@ struct Game
 	static const std::vector<Vec3> &Track();
 	static int TrackNearest( Vec3 p, int around, int window, float &dist );
 	static Vec3 TrackPad( int k );
-	static constexpr float TRACK_HALF_W = 1.75f;
+	static constexpr float TRACK_HALF_W = 2.9f;   // circuito urbano grande
 	static Vec3 BaseOf( int team ) { return Vec3( team == TEAM_RED ? -22.0f : 22.0f, 0, 0 ); }   // Bandera: bases de la playa
 	bool BigMap() const { return cfg.sport == SPORT_FLAG; }
+	bool RaceMap() const { return cfg.sport == SPORT_RACE; }
 	bool UseTrap( int idx, Vec3 dir, GameEvents &ev );
 	void CycleTrap( int idx, int d );
 	static Vec3 PinSpot( int team, int k );
@@ -222,6 +226,7 @@ private:
 	void Hit( int idx, float dmg, Vec3 dir, float force, int by, GameEvents &ev );
 	void Touch( int idx );
 	void Physics( float dt, GameEvents &ev );
+	void Magnet( float dt );
 	void Clock( float dt, GameEvents &ev );
 	void Events( float dt, GameEvents &ev );
 	void EndMatch( GameEvents &ev );

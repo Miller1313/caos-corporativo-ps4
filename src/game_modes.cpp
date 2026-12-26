@@ -1,6 +1,7 @@
 // Party modes: Quemado (dodgeball), Carrera (race), Bandera (capture the flag), Bolos (bowling) and Silla Royale.
 #include "game.h"
 #include "playa.h"
+#include "circuito.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -14,12 +15,12 @@ const std::vector<Vec3> &Game::Track()
 	static std::vector<Vec3> path;
 	if ( path.empty() )
 	{
-		// closed Catmull-Rom through the control points of tools/pista.py (x*0.96, z*0.93), 24 steps each
+		// closed Catmull-Rom through the control points of tools/pista.py, made big for the urban circuit, 24 steps each
 		static const float C[][2] = { { 0, -6.2f }, { 7.5f, -6.2f }, { 11.8f, -4.8f }, { 12.2f, -1.5f }, { 9.6f, 1.0f }, { 12.0f, 3.8f }, { 10.0f, 6.2f },
 									  { 6.0f, 6.2f }, { 3.2f, 2.6f }, { -0.2f, 2.6f }, { -3.0f, 6.2f }, { -9.0f, 6.2f }, { -12.2f, 4.0f }, { -12.2f, -0.5f },
 									  { -9.0f, -2.2f }, { -11.6f, -5.0f }, { -7.0f, -6.2f } };
 		const int n = sizeof( C ) / sizeof( C[0] );
-		auto P = [&]( int i ) { i = ( i % n + n ) % n; return Vec3( C[i][0] * 0.96f, 0, C[i][1] * 0.93f ); };
+		auto P = [&]( int i ) { i = ( i % n + n ) % n; return Vec3( C[i][0] * 2.45f, 0, C[i][1] * 2.5f ); };
 		for ( int i = 0; i < n; i++ )
 		{
 			Vec3 p0 = P( i - 1 ), p1 = P( i ), p2 = P( i + 1 ), p3 = P( i + 2 );
@@ -60,7 +61,7 @@ Vec3 Game::TrackPad( int k )
 	// turbo pads: on the top straight after the start and on the long bottom-left straight
 	const std::vector<Vec3> &T = Track();
 	float d;
-	return T[TrackNearest( k ? Vec3( -6.0f, 0, 5.77f ) : Vec3( 4.0f, 0, -5.77f ), 0, (int)T.size(), d )];
+	return T[TrackNearest( k ? Vec3( -6.0f * 2.55f, 0, 5.77f * 2.69f ) : Vec3( 4.0f * 2.55f, 0, -5.77f * 2.69f ), 0, (int)T.size(), d )];
 }
 
 Vec3 Game::PinSpot( int team, int k )
@@ -123,7 +124,7 @@ void Game::ModeKickoff( int receivingTeam )
 			int at = ( n - 3 - k * 4 ) % n;
 			Vec3 a = T[at], b = T[( at + 1 ) % n];
 			Vec3 dir = Norm( b - a ), side( -dir.z, 0, dir.x );
-			pl.pos = a + side * ( pl.team == TEAM_RED ? 0.8f : -0.8f );
+			pl.pos = a + side * ( pl.team == TEAM_RED ? 1.3f : -1.3f );
 			pl.heading = atan2f( dir.z, dir.x );
 			pl.trackIdx = at;
 			pl.checkpoint = 1;
@@ -353,7 +354,21 @@ void Game::ModeBot( int idx, float dt, GameEvents &ev )
 		int n = (int)T.size();
 		Vec3 a = T[( pl.trackIdx + 9 ) % n], b = T[( pl.trackIdx + 10 ) % n];
 		Vec3 dir = Norm( b - a ), side( -dir.z, 0, dir.x );
-		Vec3 aim = a + side * ( ( role - 1 ) * 0.6f );
+		// each bot keeps its own lane, but moves over when cones, cars or blocks are in the way
+		float lane = Circuito::FreeLane( pl.trackIdx + 4, 7, ( role - 1 ) * 1.1f );
+		Vec3 aim = a + side * lane;
+		if ( !Circuito::LineFree( pl.pos, aim, CHAIR_R ) )
+		{
+			// something right in front: slide sideways to the nearest lane with a clear line
+			Vec3 c = T[( pl.trackIdx + 4 ) % n], cd = Norm( T[( pl.trackIdx + 5 ) % n] - c ), cs( -cd.z, 0, cd.x );
+			float bestD = 1e9f;
+			for ( int k = 0; k < 11; k++ )
+			{
+				float off = -2.3f + k * 0.46f;
+				Vec3 q = c + cs * off;
+				if ( Circuito::LineFree( pl.pos, q, CHAIR_R ) && fabsf( off - lane ) < bestD ) { bestD = fabsf( off - lane ); aim = q; }
+			}
+		}
 		wish = toward( aim, 0.5f );
 		if ( phase == PH_PLAYING )
 		{
@@ -398,7 +413,28 @@ void Game::ModeBot( int idx, float dt, GameEvents &ev )
 		else if ( wantsTraps && ( cd < 9.0f || ( role == 1 && cd < 22.0f ) ) )
 			wish = go( chests[chest].pos, 0.2f );   // a chest close by: grab a trap
 		else if ( role == 0 || ( role == 2 && flagCarrier[rival] < 0 ) )
-			wish = go( flagPos[rival], 0.3f );
+		{
+			Vec3 target = flagPos[rival];
+			if ( flagHome[rival] )
+			{
+				// each attacker picks one of the three routes and one of the three ways into the base
+				float dir = t == TEAM_RED ? 1.0f : -1.0f;
+				if ( pl.route < 0 || Len2D( pl.pos - BaseOf( t ) ) < 6.0f )
+				{
+					if ( pl.route < 0 || pl.routeStage > 0 )
+					{
+						pl.route = ( rand() + idx ) % 3;
+						pl.gap = rand() % 4 == 0 ? rand() % 3 : pl.route == 0 ? 0 : pl.route == 1 ? 1 : 2;
+					}
+					pl.routeStage = 0;
+				}
+				Vec3 via = Playa::RouteVia( pl.route ), ent = Playa::Entrance( rival, pl.gap, false );
+				if ( pl.routeStage == 0 && ( dir * pl.pos.x > dir * via.x - 0.5f || Len2D( pl.pos - via ) < 2.5f ) ) pl.routeStage = 1;
+				if ( pl.routeStage == 1 && Len2D( pl.pos - ent ) < 2.0f ) pl.routeStage = 2;
+				target = pl.routeStage == 0 ? via : pl.routeStage == 1 ? ent : flagPos[rival];
+			}
+			wish = go( target, 0.3f );
+		}
 		else if ( role == 2 )
 		{
 			// escort our carrier: block the rival closest to them

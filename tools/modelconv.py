@@ -156,7 +156,7 @@ def to_glb(path, tmp):
 
 
 # ------------------------------------------------------------------ textures
-def load_texture(g, tex_idx):
+def load_texture(g, tex_idx, lim=MAX_TEX):
     tex = g.j["textures"][tex_idx]
     img = g.j["images"][tex["source"]]
     if "bufferView" in img:
@@ -166,7 +166,7 @@ def load_texture(g, tex_idx):
         return None
     im = im.convert("RGBA")
     n = 64
-    while n < max(im.size) and n < MAX_TEX:
+    while n < max(im.size) and n < lim:
         n *= 2
     return im.resize((n, n), Image.LANCZOS)
 
@@ -228,8 +228,10 @@ def convert_model(path, out, skinned):
         ti = -1
         if "baseColorTexture" in pbr:
             src = pbr["baseColorTexture"]["index"]
+            src = ("img", j["textures"][src].get("source", src)) if src < len(j.get("textures", [])) else src
             if src not in tex_cache:
-                im = load_texture(g, src)
+                # objects of the scenery: 512 px is plenty and loads 4 times faster than 1024 (characters keep 1024)
+                im = load_texture(g, pbr["baseColorTexture"]["index"], MAX_TEX if skinned else 512)
                 tex_cache[src] = len(textures) if im is not None else -1
                 if im is not None:
                     textures.append(im)
@@ -632,6 +634,8 @@ def convert_texture(path, out):
     pw = 64
     while pw < w and pw < 2048:
         pw *= 2
+    if w < h * 1.5 and pw > 1024:
+        pw = 1024   # square tiles (sand, floors, walls) repeat anyway
     ph = pw // 2 if w >= h * 1.5 else pw
     im = im.resize((pw, ph), Image.LANCZOS)
     with open(out, "wb") as f:

@@ -21,8 +21,9 @@
 #include "ui.h"
 #include "profile.h"
 #include "playa.h"
+#include "circuito.h"
 
-static const int SCREEN_W = 1920, SCREEN_H = 1080, SHADOW_SIZE = 2048;
+static const int SCREEN_W = 1920, SCREEN_H = 1080, SHADOW_SIZE = 4096;
 
 // ---------------------------------------------------------------- materials and draw items
 struct Material
@@ -45,8 +46,9 @@ struct DrawItem
 static std::vector<DrawItem> s_static;
 static uint32_t s_maskSport = 0xFFFFFFFFu, s_maskArena = 0xFFFFFFFFu;
 static bool s_roof = false;
-enum { ARENA_OFFICE, ARENA_ROOFTOP, ARENA_SERVERS, ARENA_CAFE, ARENA_PARKING, ARENA_MERIDA, ARENA_PARK, ARENA_BOLERA, ARENA_PLAYA, ARENA_COUNT };
+enum { ARENA_OFFICE, ARENA_ROOFTOP, ARENA_SERVERS, ARENA_CAFE, ARENA_PARKING, ARENA_MERIDA, ARENA_PARK, ARENA_BOLERA, ARENA_PLAYA, ARENA_CIRCUITO, ARENA_COUNT };
 static_assert( ARENA_PLAYA == ARENA_PLAYA_ID, "la playa debe coincidir con game.h" );
+static_assert( ARENA_CIRCUITO == ARENA_CIRCUITO_ID, "el circuito debe coincidir con game.h" );
 #define SPORT_BIT( s ) ( 1u << ( s ) )
 #define ARENA_BIT( a ) ( 1u << ( a ) )
 
@@ -184,7 +186,7 @@ static void FlushBatch( PropBatch &b )
 	if ( b.d.v.empty() ) return;
 	const ModelMaterial &mm = b.m->mats[b.mat >= 0 && b.mat < (int)b.m->mats.size() ? b.mat : 0];
 	GLuint tex = mm.tex >= 0 && mm.tex < (int)b.m->textures.size() ? b.m->textures[mm.tex] : s_tex.white;
-	AddStatic( b.d, Mat( tex, Vec3( mm.color[0], mm.color[1], mm.color[2] ), mm.shine * 0.7f, mm.shininess ), b.shadow );
+	AddStatic( b.d, Mat( tex, Vec3( mm.color[0], mm.color[1], mm.color[2] ), mm.shine * 0.85f, mm.shininess ), b.shadow );
 	b.d = MeshData();
 }
 
@@ -264,7 +266,7 @@ static void BuildArena()
 	{	// polished tile floor of the hall, 1 m tiles
 		MeshData d;
 		d.AddPlane( HX * 2, HZ * 2, HX, HZ );
-		if ( s_tex.pisoOficina ) AddStatic( d, Mat( s_tex.pisoOficina, Vec3( 1, 1, 1 ), 0.08f, 10 ), false );
+		if ( s_tex.pisoOficina ) AddStatic( d, Mat( s_tex.pisoOficina, Vec3( 1, 1, 1 ), 0.45f, 70 ), false );
 		else AddStatic( d, Mat( s_tex.floorTile, Vec3( 1, 1, 1 ), 0.55f, 60 ), false );
 	}
 	{	// the carpet field
@@ -286,11 +288,6 @@ static void BuildArena()
 			s_maskSport = SPORT_BIT( SPORT_ROYALE );
 			AddStatic( d, Mat( s_tex.royale, Vec3( 1, 1, 1 ), 0.5f, 60, 0.05f ), false );
 		}
-		if ( s_tex.carrera )
-		{
-			s_maskSport = SPORT_BIT( SPORT_RACE );
-			AddStatic( d, Mat( s_tex.carrera, Vec3( 1, 1, 1 ), 0.15f, 20 ), false );
-		}
 		if ( s_tex.quemado )
 		{
 			s_maskSport = SPORT_BIT( SPORT_DODGEBALL );
@@ -301,7 +298,7 @@ static void BuildArena()
 			s_maskSport = SPORT_BIT( SPORT_HANDBALL );
 			AddStatic( d, Mat( s_tex.balonmano, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
-		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | ( s_tex.balonmano ? 0u : SPORT_BIT( SPORT_HANDBALL ) ) | ( s_tex.quemado ? 0u : SPORT_BIT( SPORT_DODGEBALL ) ) | ( s_tex.carrera ? 0u : SPORT_BIT( SPORT_RACE ) ) |
+		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | ( s_tex.balonmano ? 0u : SPORT_BIT( SPORT_HANDBALL ) ) | ( s_tex.quemado ? 0u : SPORT_BIT( SPORT_DODGEBALL ) ) | 
 		              ( s_tex.bolos ? 0u : SPORT_BIT( SPORT_BOWLING ) ) | ( s_tex.royale ? 0u : SPORT_BIT( SPORT_ROYALE ) );
 		AddStatic( d, Mat( s_tex.carpet, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		s_maskSport = SPORT_BIT( SPORT_HOCKEY );
@@ -365,7 +362,7 @@ static void BuildArena()
 		s_roof = false;
 	}
 	s_maskArena = 0xFFFFFFFFu;
-	s_maskSport = ~SPORT_BIT( SPORT_FLAG );
+	s_maskSport = ~( SPORT_BIT( SPORT_FLAG ) | SPORT_BIT( SPORT_RACE ) );
 	{	// boards around the field (glossy white plastic), open at the goal mouths
 		MeshData d;
 		float bh = 0.45f;
@@ -1379,12 +1376,23 @@ static void BuildPlaya()
 				else if ( mRock ) PlaceProp( mRock, PropXf( mRock, x, z, Rnd( 0, 360 ), Rnd( 1.2f, 2.6f ), true ), true );
 			}
 		};
-		band( -35.0f, -29.0f, -9.0f, 22.0f, 34 );
-		band( 29.0f, 35.0f, -9.0f, 22.0f, 34 );
-		band( -29.0f, 29.0f, 17.0f, 23.0f, 46 );
+		band( -35.0f, -29.0f, -9.0f, 22.0f, 52 );
+		band( 29.0f, 35.0f, -9.0f, 22.0f, 52 );
+		band( -29.0f, 29.0f, 17.0f, 23.0f, 70 );
 		band( -42.0f, -35.0f, -6.0f, 28.0f, 12 );
 		band( 35.0f, 42.0f, -6.0f, 28.0f, 12 );
-		band( -40.0f, 40.0f, 23.0f, 32.0f, 26 );
+		band( -40.0f, 40.0f, 23.0f, 32.0f, 44 );
+		{	// loungers and umbrellas along the north-east and north-west corners of the sand, outside the map
+			const Model *mUmb = GetProp( "sombrilla" ), *mLounge = GetProp( "tumbona" ), *mKiosk = GetProp( "kiosco" );
+			for ( int s2 = -1; s2 <= 1; s2 += 2 )
+				for ( int k = 0; k < 3; k++ )
+				{
+					float x = s2 * ( 30.5f + k * 2.6f ), z = -10.0f + ( k % 2 ) * 1.2f;
+					if ( mUmb ) PlaceProp( mUmb, PropXf( mUmb, x, z + 1.2f, Rnd( 0, 360 ), 2.4f, false ), true );
+					if ( mLounge ) PlaceProp( mLounge, PropXf( mLounge, x, z, 90, 1.9f, true ), true );
+				}
+			if ( mKiosk ) { PlaceProp( mKiosk, PropXf( mKiosk, -33.0f, -6.0f, 60, 2.6f, true ), true ); PlaceProp( mKiosk, PropXf( mKiosk, 33.0f, -6.0f, -60, 2.6f, true ), true ); }
+		}
 		if ( mSurf )
 		{
 			PlaceProp( mSurf, PropXf( mSurf, -29.6f, -9.5f, 20, 2.1f, false ), true );
@@ -1436,6 +1444,178 @@ static void BuildPlaya()
 	s_maskArena = 0xFFFFFFFFu;
 }
 
+// distance from a point to the centre line of the circuit
+static float TrackDist( float x, float z )
+{
+	float bd = 1e9f;
+	for ( const Vec3 &p : Game::Track() ) { float d = ( p.x - x ) * ( p.x - x ) + ( p.z - z ) * ( p.z - z ); if ( d < bd ) bd = d; }
+	return sqrtf( bd );
+}
+
+// a car or motorbike lined up with direction 'ang' (radians, along +X = 0)
+static void PlaceVehicle( const char *name, float x, float z, float ang, float len )
+{
+	const Model *m = GetProp( name );
+	if ( !m ) return;
+	bool alongX = !strcmp( name, "carro_2" );
+	float deg = alongX ? -ang * 57.29578f : 90.0f - ang * 57.29578f;
+	PlaceProp( m, PropXf( m, x, z, deg, len, true ), true );
+}
+
+// Circuito Urbano: la pista grande de la Carrera, con gradas, edificios, carros y motos
+static void BuildCircuito()
+{
+	s_maskArena = ARENA_BIT( ARENA_CIRCUITO );
+	s_maskSport = 0xFFFFFFFFu;
+	const std::vector<Vec3> &T = Game::Track();
+	int n = (int)T.size();
+	const float hw = Game::TRACK_HALF_W;
+	{	// grass and the asphalt ribbon with white edge lines
+		MeshData grass, road, lines, curbR, curbW, start;
+		PLACE( grass, AddPlane( 240, 180, 80, 60 ), Translate( 0, -0.06f, 0 ) );
+		float dist = 0;
+		for ( int i = 0; i <= n; i++ )
+		{
+			Vec3 a = T[i % n], b = T[( i + 1 ) % n];
+			Vec3 dir = Norm( b - a ), side( -dir.z, 0, dir.x );
+			Vec3 l = a + side * hw, r = a - side * hw;
+			Vertex vl = { l.x, 0.0f, l.z, 0, 1, 0, 0, dist / 5.8f }, vr = { r.x, 0.0f, r.z, 0, 1, 0, 1, dist / 5.8f };
+			road.v.push_back( vl );
+			road.v.push_back( vr );
+			if ( i < n )
+			{
+				uint16_t k = (uint16_t)( i * 2 );
+				uint16_t q[6] = { k, (uint16_t)( k + 2 ), (uint16_t)( k + 1 ), (uint16_t)( k + 1 ), (uint16_t)( k + 2 ), (uint16_t)( k + 3 ) };
+				for ( int j = 0; j < 6; j++ ) road.i.push_back( q[j] );
+				float seg = Len2D( b - a ), ang = -atan2f( dir.z, dir.x );
+				Vec3 m = ( a + b ) * 0.5f;
+				for ( int s = -1; s <= 1; s += 2 ) PLACE( lines, AddBox( seg + 0.02f, 0.012f, 0.14f ), Mul( Translate( m + side * ( s * ( hw - 0.25f ) ) + Vec3( 0, 0.012f, 0 ) ), RotY( ang ) ) );
+				// red and white curbs where the road turns
+				Vec3 pa = T[( i - 6 + n ) % n], pb = T[( i + 6 ) % n];
+				Vec3 da = Norm( T[( i - 5 + n ) % n] - pa ), db = Norm( T[( i + 7 ) % n] - pb );
+				float turn = da.x * db.z - da.z * db.x;
+				if ( fabsf( turn ) > 0.18f )
+					for ( int s = -1; s <= 1; s += 2 )
+						PLACE( ( ( i / 2 ) % 2 ) ? curbR : curbW, AddBox( seg + 0.02f, 0.05f, 0.55f ), Mul( Translate( m + side * ( s * ( hw + 0.25f ) ) + Vec3( 0, 0.02f, 0 ) ), RotY( ang ) ) );
+			}
+			if ( i < n ) dist += Len2D( b - a );
+		}
+		// start / finish line: black and white squares across the road
+		{
+			Vec3 a = T[0], dir = Norm( T[1] - T[0] ), side( -dir.z, 0, dir.x );
+			float ang = -atan2f( dir.z, dir.x );
+			MeshData blk, wht;
+			for ( int r = 0; r < 2; r++ )
+				for ( int c = 0; c < 10; c++ )
+				{
+					Vec3 p = a + dir * ( ( r - 0.5f ) * 0.58f ) + side * ( -hw + ( c + 0.5f ) * ( 2 * hw / 10 ) ) + Vec3( 0, 0.015f, 0 );
+					PLACE( ( r + c ) % 2 ? blk : wht, AddBox( 0.58f, 0.01f, 2 * hw / 10 ), Mul( Translate( p ), RotY( ang ) ) );
+				}
+			AddStatic( blk, Mat( s_tex.white, Vec3( 0.05f, 0.05f, 0.05f ), 0.3f, 20 ), false );
+			AddStatic( wht, Mat( s_tex.white, Vec3( 0.95f, 0.95f, 0.95f ), 0.3f, 20 ), false );
+		}
+		AddStatic( grass, Mat( s_tex.grama ? s_tex.grama : s_tex.carpet, s_tex.grama ? Vec3( 1, 1, 1 ) : Vec3( 0.3f, 0.55f, 0.25f ), 0.05f, 8 ), false );
+		AddStatic( road, Mat( s_tex.calle ? s_tex.calle : s_tex.white, s_tex.calle ? Vec3( 0.8f, 0.8f, 0.82f ) : Vec3( 0.17f, 0.17f, 0.19f ), 0.35f, 40 ), false );
+		AddStatic( lines, Mat( s_tex.white, Vec3( 0.95f, 0.95f, 0.95f ), 0.3f, 20, 0.05f ), false );
+		AddStatic( curbR, Mat( s_tex.white, Vec3( 0.85f, 0.1f, 0.08f ), 0.3f, 20 ), false );
+		AddStatic( curbW, Mat( s_tex.white, Vec3( 0.95f, 0.95f, 0.95f ), 0.3f, 20 ), false );
+	}
+	// the obstacles of the game: cones, concrete blocks and walls, broken-down cars and fallen motorbikes
+	const Model *mCone = GetProp( "cono" ), *mBlock = GetProp( "barrera_concreto" );
+	for ( const CircuitPiece &c : Circuito::Pieces() )
+	{
+		switch ( c.kind )
+		{
+		case CK_CONE: if ( mCone ) PlaceProp( mCone, PropXf( mCone, c.x, c.z, c.x * 40, 0.75f, false ), true ); break;
+		case CK_BARRIER:
+		case CK_WALL: if ( mBlock ) PlaceProp( mBlock, PieceXf( mBlock, c.x, c.z, c.ang, c.len, 0.95f, c.wid ), true ); break;
+		case CK_CAR: PlaceVehicle( c.model == 1 ? "carro_1" : c.model == 2 ? "carro_2" : "carro_3", c.x, c.z, c.ang, c.len ); break;
+		case CK_MOTO: PlaceVehicle( "moto", c.x, c.z, c.ang, c.len ); break;
+		}
+	}
+	FlushProps();
+	// parked cars and motorbikes: a car park in the middle and rows outside the circuit
+	static const char *CARS[4] = { "carro_1", "carro_2", "carro_3", "carro_4" };
+	static const float LEN[4] = { 4.3f, 4.6f, 4.8f, 3.2f };
+	s_rnd = 77;
+	int placed = 0;
+	auto park = [&]( float x, float z, float ang )
+	{
+		if ( TrackDist( x, z ) < hw + 3.0f ) return;
+		float r = Rnd( 0, 1 );
+		if ( r < 0.2f ) { PlaceVehicle( "moto", x, z, ang, 2.0f ); return; }
+		int k = (int)Rnd( 0, 3.99f );
+		PlaceVehicle( CARS[k], x, z, ang + ( Rnd( 0, 1 ) < 0.5f ? 0 : 3.14159f ), LEN[k] );
+		placed++;
+	};
+	for ( int row = 0; row < 3; row++ )
+		for ( int k = 0; k < 9; k++ ) park( -14.0f + k * 3.2f, -8.0f + row * 5.2f, 1.5708f );
+	for ( int k = 0; k < 22; k++ ) park( -34.0f + k * 3.2f, -21.5f, 1.5708f );
+	for ( int k = 0; k < 22; k++ ) park( -34.0f + k * 3.2f, 21.8f, -1.5708f );
+	for ( int k = 0; k < 10; k++ ) { park( -35.5f, -14.0f + k * 3.2f, 0 ); park( 35.5f, -14.0f + k * 3.2f, 3.14159f ); }
+	FlushProps();
+	{	// lights along the road, trees, the booth at the pit entrance
+		const Model *mLamp = GetProp( "poste_luces" ), *mTree = GetProp( "arbol_2" ), *mPine = GetProp( "pino_1" ), *mBooth = GetProp( "garita" );
+		for ( int i = 0; i < n; i += 26 )
+		{
+			Vec3 a = T[i], dir = Norm( T[( i + 1 ) % n] - a ), side( -dir.z, 0, dir.x );
+			for ( int s = -1; s <= 1; s += 2 )
+			{
+				Vec3 p = a + side * ( s * ( hw + 2.4f ) );
+				if ( mLamp && TrackDist( p.x, p.z ) > hw + 2.0f && ( ( i / 26 ) + s ) % 2 == 0 ) PlaceProp( mLamp, PropXf( mLamp, p.x, p.z, 0, 5.5f, false ), true );
+			}
+		}
+		for ( int k = 0; k < 40; k++ )
+		{
+			float x = Rnd( -60, 60 ), z = Rnd( -42, 42 );
+			if ( fabsf( x ) < 37 && fabsf( z ) < 24 ) continue;
+			const Model *m = Rnd( 0, 1 ) < 0.5f ? mTree : mPine;
+			if ( m ) PlaceProp( m, PropXf( m, x, z, Rnd( 0, 360 ), Rnd( 6, 10 ), false ), true );
+		}
+		if ( mBooth ) PlaceProp( mBooth, PropXf( mBooth, -24.0f, -20.5f, 0, 9.0f, true ), true );
+		FlushProps();
+	}
+	{	// grandstand along the start straight, full of fans
+		MeshData stand, seats, crowd, roof;
+		Vec3 a = T[0];
+		float z0 = a.z - hw - 6.5f;
+		for ( int t = 0; t < 5; t++ )
+			PLACE( stand, AddBox( 30.0f, 0.6f + t * 0.7f, 1.1f ), Translate( a.x, ( 0.6f + t * 0.7f ) * 0.5f, z0 - t * 1.1f ) );
+		PLACE( roof, AddBox( 31.0f, 0.15f, 6.5f ), Translate( a.x, 5.6f, z0 - 2.4f ) );
+		for ( int s = -1; s <= 1; s += 2 ) PLACE( roof, AddBox( 0.25f, 5.6f, 0.25f ), Translate( a.x + s * 15.0f, 2.8f, z0 - 4.8f ) );
+		s_rnd = 5;
+		MeshData fans[4];
+		for ( int t = 0; t < 5; t++ )
+			for ( int k = 0; k < 46; k++ )
+			{
+				if ( Rnd( 0, 1 ) < 0.18f ) continue;
+				float x = a.x - 14.5f + k * 0.63f, y = 0.6f + t * 0.7f, z = z0 - t * 1.1f;
+				int c = (int)Rnd( 0, 3.99f );
+				PLACE( fans[c], AddBox( 0.36f, 0.55f, 0.3f ), Translate( x, y + 0.28f, z ) );
+				PLACE( fans[c], AddSphere( 0.14f, 4, 6 ), Translate( x, y + 0.7f, z ) );
+			}
+		static const Vec3 FC[4] = { Vec3( 0.85f, 0.15f, 0.12f ), Vec3( 0.15f, 0.35f, 0.9f ), Vec3( 0.95f, 0.8f, 0.2f ), Vec3( 0.9f, 0.9f, 0.9f ) };
+		AddStatic( stand, Mat( s_tex.wall, Vec3( 0.7f, 0.72f, 0.75f ), 0.1f, 10 ), true );
+		AddStatic( roof, Mat( s_tex.metal, Vec3( 0.85f, 0.87f, 0.9f ), 0.7f, 80 ), true );
+		for ( int c = 0; c < 4; c++ ) AddStatic( fans[c], Mat( s_tex.fabric, FC[c], 0.2f, 20 ), false );
+	}
+	{	// city around: buildings far away
+		const Model *mb[4] = { GetProp( "edificio_1" ), GetProp( "edificio_2" ), GetProp( "edificio_3" ), GetProp( "edificio_4" ) };
+		s_rnd = 19;
+		for ( int k = 0; k < 18; k++ )
+		{
+			float a = k * 0.349f, rx = 72.0f + Rnd( 0, 10 ), rz = 52.0f + Rnd( 0, 8 );
+			int i = k % 4;
+			if ( !mb[i] ) continue;
+			float h = i == 0 ? Rnd( 26, 36 ) : i == 3 ? Rnd( 10, 14 ) : Rnd( 14, 22 );
+			PlaceProp( mb[i], PropXf( mb[i], cosf( a ) * rx, sinf( a ) * rz, -a * 57.3f + 90, h, false ), true );
+		}
+		FlushProps();
+	}
+	(void)placed;
+	s_maskArena = 0xFFFFFFFFu;
+}
+
 static void BuildModeProps()
 {
 	s_maskArena = 0xFFFFFFFFu;
@@ -1450,26 +1630,6 @@ static void BuildModeProps()
 		s_maskSport = SPORT_BIT( SPORT_RACE );
 		const std::vector<Vec3> &T = Game::Track();
 		int n = (int)T.size();
-		if ( !s_tex.carrera )
-		{
-			MeshData road;
-			for ( int i = 0; i <= n; i++ )
-			{
-				Vec3 a = T[i % n], b = T[( i + 1 ) % n];
-				Vec3 dir = Norm( b - a ), side( -dir.z, 0, dir.x );
-				Vec3 l = a + side * Game::TRACK_HALF_W, r = a - side * Game::TRACK_HALF_W;
-				Vertex vl = { l.x, 0.02f, l.z, 0, 1, 0, 0, i * 0.5f }, vr = { r.x, 0.02f, r.z, 0, 1, 0, 1, i * 0.5f };
-				road.v.push_back( vl );
-				road.v.push_back( vr );
-				if ( i < n )
-				{
-					uint16_t k = (uint16_t)( i * 2 );
-					uint16_t q[6] = { k, (uint16_t)( k + 2 ), (uint16_t)( k + 1 ), (uint16_t)( k + 1 ), (uint16_t)( k + 2 ), (uint16_t)( k + 3 ) };
-					for ( int j = 0; j < 6; j++ ) road.i.push_back( q[j] );
-				}
-			}
-			AddStatic( road, Mat( s_tex.white, Vec3( 0.16f, 0.16f, 0.18f ), 0.2f, 20 ), false );
-		}
 		MeshData pads;
 		for ( int k = 0; k < 2; k++ )
 		{
@@ -1665,7 +1825,8 @@ static const ArenaLook ARENA_LOOK[ARENA_COUNT] = {
 	{ Vec3( 0.55f, 0.85f, -0.4f ), Vec3( 1.6f, 1.5f, 1.32f ), Vec3( 0.52f, 0.72f, 0.95f ), Vec3( 0.62f, 0.76f, 0.92f ), 0.55f, 40.0f },
 	{ Vec3( -0.45f, 0.9f, 0.3f ), Vec3( 1.55f, 1.48f, 1.25f ), Vec3( 0.55f, 0.74f, 0.92f ), Vec3( 0.6f, 0.72f, 0.75f ), 0.55f, 38.0f },
 	{ Vec3( 0.2f, 1.0f, 0.3f ), Vec3( 1.1f, 1.0f, 1.2f ), Vec3( 0.05f, 0.03f, 0.1f ), Vec3( 0.08f, 0.04f, 0.14f ), 0.42f, 16.0f },
-	{ Vec3( 0.45f, 1.0f, 0.32f ), Vec3( 1.62f, 1.52f, 1.36f ), Vec3( 0.52f, 0.78f, 0.98f ), Vec3( 0.66f, 0.84f, 0.96f ), 0.6f, 48.0f } };
+	{ Vec3( 0.45f, 1.0f, 0.32f ), Vec3( 1.62f, 1.52f, 1.36f ), Vec3( 0.52f, 0.78f, 0.98f ), Vec3( 0.66f, 0.84f, 0.96f ), 0.6f, 48.0f },
+	{ Vec3( 0.4f, 1.0f, 0.35f ), Vec3( 1.55f, 1.46f, 1.32f ), Vec3( 0.55f, 0.72f, 0.92f ), Vec3( 0.66f, 0.75f, 0.86f ), 0.55f, 55.0f } };
 static Mat4 s_lightVP, s_viewProj;
 static Vec3 s_camPos;
 
@@ -1753,6 +1914,7 @@ static void AssignCharacters( const Game &g )
 	{
 		int c;
 		if ( i == g.human ) c = mine;
+		else if ( i == g.human2 && g.cfg.char2 >= 0 && g.cfg.char2 < CHARACTER_COUNT ) c = g.cfg.char2;
 		else
 		{
 			c = ( k++ + ( i * 7 ) ) % CHARACTER_COUNT;
@@ -1830,7 +1992,7 @@ static Vec3 HexColor( uint32_t h ) { return Vec3( ( ( h >> 16 ) & 255 ) / 255.0f
 
 static void DrawPlayers( const Game &g, bool shadowPass )
 {
-	const ChairInfo &style = CHAIRS[ChairIndex( g_profile.chair )];
+	const ChairInfo &styleMine = CHAIRS[ChairIndex( g_profile.chair )];
 	for ( int i = 0; i < PLAYER_COUNT; i++ )
 	{
 		const Player &pl = g.p[i];
@@ -1840,7 +2002,8 @@ static void DrawPlayers( const Game &g, bool shadowPass )
 		else if ( pl.airT > 0 ) tilt = RotX( sinf( ( 1.0f - pl.airT ) * 3.14159f ) * 1.1f );
 		Mat4 m = Mul( PlayerModel( pl ), tilt );
 		bool hasModel = s_look[i].character >= 0;
-		bool mineStyle = i == g.human || ( g.human < 0 && false );
+		bool mineStyle = i == g.human || ( i == g.human2 && g.cfg.chair2 >= 0 );
+		const ChairInfo &style = i == g.human2 && g.cfg.chair2 >= 0 && g.cfg.chair2 < CHAIR_COUNT ? CHAIRS[g.cfg.chair2] : styleMine;
 		for ( const Part &p : s_chairParts )
 		{
 			if ( p.group != 0 && hasModel ) continue;
@@ -2148,9 +2311,10 @@ static void RenderScene( const Game &g, float time )
 	s_sunDir = Norm( look.sunDir );
 
 	// shadow map from the sun (the beach map of Bandera is bigger)
+	bool bigWorld = g.BigMap() || g.RaceMap();
 	Vec3 sc = g.BigMap() ? Vec3( 0, 0, 2 ) : Vec3();
 	Vec3 sunPos = sc + s_sunDir * 60.0f;
-	Mat4 ortho = g.BigMap() ? Ortho( -42, 42, -30, 30, 5, 140 ) : Ortho( -34, 34, -26, 26, 5, 130 );
+	Mat4 ortho = bigWorld ? Ortho( -42, 42, -30, 30, 5, 140 ) : Ortho( -34, 34, -26, 26, 5, 130 );
 	s_lightVP = Mul( ortho, LookAt( sunPos, sc, Vec3( 0, 0, -1 ) ) );
 	glBindFramebuffer( GL_FRAMEBUFFER, s_shadowFbo );
 	glViewport( 0, 0, SHADOW_SIZE, SHADOW_SIZE );
@@ -2306,6 +2470,66 @@ static void CreatePreviewTarget()
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
 	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, white.data() );
+}
+
+// picture of a scenario for the setup screen: a slow flight around it, rendered into a wide texture
+static const int AP_W = 1024, AP_H = 512;
+static GLuint s_apFbo, s_apTex, s_apDepth;
+static void CreateArenaPreviewTarget()
+{
+	glGenTextures( 1, &s_apTex );
+	glBindTexture( GL_TEXTURE_2D, s_apTex );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, AP_W, AP_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr );
+	glGenRenderbuffers( 1, &s_apDepth );
+	glBindRenderbuffer( GL_RENDERBUFFER, s_apDepth );
+	glRenderbufferStorage( GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, AP_W, AP_H );
+	glGenFramebuffers( 1, &s_apFbo );
+	glBindFramebuffer( GL_FRAMEBUFFER, s_apFbo );
+	glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_apTex, 0 );
+	glFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, s_apDepth );
+	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+}
+
+static void RenderArenaPreview( int arena, int sport, float time )
+{
+	if ( arena < 0 || arena >= ARENA_COUNT ) return;
+	const ArenaLook &look = ARENA_LOOK[arena];
+	glBindFramebuffer( GL_FRAMEBUFFER, s_apFbo );
+	glViewport( 0, 0, AP_W, AP_H );
+	glClearColor( look.clear.x, look.clear.y, look.clear.z, 1 );
+	glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+	glEnable( GL_DEPTH_TEST );
+	glDisable( GL_BLEND );
+	glUseProgram( s_scene.prog );
+	Vec3 sd = Norm( look.sunDir );
+	glUniform4f( s_scene.uSunDir, sd.x, sd.y, sd.z, 0 );
+	glUniform4f( s_scene.uSunColor, look.sunColor.x, look.sunColor.y, look.sunColor.z, look.ambient + 0.1f );
+	glUniform4f( s_scene.uFog, look.fog.x, look.fog.y, look.fog.z, look.fogStart + 20 );
+	glUniform4f( s_scene.uShadowInfo, 2.0f / SHADOW_SIZE, 0.0007f, 0, 0 );
+	glUniform1i( s_scene.uTex, 0 );
+	glUniform1i( s_scene.uShadow, 1 );
+	glActiveTexture( GL_TEXTURE1 );
+	glBindTexture( GL_TEXTURE_2D, s_noShadow );
+	bool big = arena == ARENA_PLAYA || arena == ARENA_CIRCUITO;
+	float yaw = time * 0.15f, dist = big ? 46.0f : 30.0f;
+	Vec3 target( 0, 0, arena == ARENA_PLAYA ? 2.0f : 0.0f );
+	Vec3 eye = target + Vec3( sinf( yaw ) * 0.78f, 0.62f, cosf( yaw ) * 0.78f ) * dist;
+	Mat4 keepVP = s_viewProj;
+	Vec3 keepCam = s_camPos;
+	s_viewProj = Mul( Perspective( 0.85f, (float)AP_W / AP_H, 0.5f, 240.0f ), LookAt( eye, target, Vec3( 0, 1, 0 ) ) );
+	s_camPos = eye;
+	glUniform4f( s_scene.uCamPos, eye.x, eye.y, eye.z, 0 );
+	const Vec3 one( 1, 1, 1 );
+	for ( const DrawItem &it : s_static )
+		if ( !it.roof && ( it.sportMask >> sport & 1u ) && ( it.arenaMask >> arena & 1u ) ) DrawLit( it.mesh, Mat4::Identity(), it.mat, one );
+	s_viewProj = keepVP;
+	s_camPos = keepCam;
+	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	glViewport( 0, 0, SCREEN_W, SCREEN_H );
 }
 
 static void DrawChairStyled( const Mat4 &m, int chairStyle, const Vec3 &seat, bool body )
@@ -2555,7 +2779,7 @@ static void StartDemo()
 	static const int demoSports[10] = { SPORT_FOOTBALL, SPORT_DODGEBALL, SPORT_BASKETBALL, SPORT_RACE, SPORT_HOCKEY,
 										SPORT_FLAG, SPORT_VOLLEYBALL, SPORT_BOWLING, SPORT_HANDBALL, SPORT_ROYALE };
 	c.sport = demoSports[demoN % 10];
-	c.arena = demoN % ARENA_COUNT;
+	c.arena = demoN % ARENA_TOTAL;
 	demoN++;
 	s_game.Start( c );
 	AssignCharacters( s_game );
@@ -2726,37 +2950,84 @@ static void FinishMatch()
 	g_menu.ShowResults( g, rw, storyReward, s_names );
 }
 
+// ---------------------------------------------------------------- loading screen
+// shown while the scenery, models and textures load (the first start takes a while)
+static void Loading( GLuint logo, float frac, const char *what )
+{
+	static const char *TIPS[] = {
+		"Mantén cuadrado para cargar un tiro especial",
+		"En Bandera, los cofres dorados dan trampas: elige con izquierda y derecha, usa con triángulo",
+		"El imán (R1) atrae la pelota; sin pelota, arrastra a los rivales hacia ti",
+		"En la Carrera, esquiva los conos y los carros parados: te frenan",
+		"Con dos controles puedes jugar contra tu hermano en Multijugador local",
+		"La caja de cambios no existe: es una silla de oficina" };
+	static int tip = -1;
+	if ( tip < 0 ) tip = (int)( sceKernelGetProcessTime() % ( sizeof( TIPS ) / sizeof( TIPS[0] ) ) );
+	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	glViewport( 0, 0, SCREEN_W, SCREEN_H );
+	glClearColor( 0.015f, 0.02f, 0.045f, 1 );
+	glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+	UI &u = g_ui;
+	u.Begin();
+	u.RectV( 0, 0, 1920, 1080, Col( 0.05f, 0.07f, 0.14f ), Col( 0.01f, 0.015f, 0.03f ) );
+	u.Circle( 960, 470, 520, Col( 1.0f, 0.45f, 0.1f, 0.06f ) );
+	u.Circle( 960, 470, 360, Col( 1.0f, 0.55f, 0.15f, 0.06f ) );
+	if ( logo ) u.Picture( logo, 960 - 330, 110, 660, 660 );
+	else
+	{
+		u.Text( 960, 420, 180, C::White, "CAOS", CENTER, DISPLAY );
+		u.Text( 960, 540, 80, C::Accent, "CORPORATIVO", CENTER, DISPLAY );
+	}
+	float bw = 900, bx = 960 - bw / 2, by = 860;
+	u.Round( bx, by, bw, 16, 8, Col( 1, 1, 1, 0.08f ) );
+	float f = Clampf( frac, 0.02f, 1 );
+	u.RoundV( bx, by, bw * f, 16, 8, C::Accent, C::Accent2 );
+	u.Text( bx, by - 18, 22, C::White, "CARGANDO", LEFT, DISPLAY );
+	u.Text( bx + u.Width( 22, "CARGANDO ", DISPLAY ) + 6, by - 18, 20, C::Grey, what );
+	u.Textf( bx + bw, by - 18, 22, C::Accent, RIGHT, DISPLAY, "%d%%", (int)( f * 100 ) );
+	u.Text( 960, by + 62, 20, C::Grey, TIPS[tip], CENTER );
+	u.Text( 960, 1032, 18, C::Dim, "Un juego de Garrido  ·  Caos Corporativo para PS4 (GoldHEN)  ·  Hecho con OpenOrbis y PS4GL", CENTER );
+	u.End();
+	ps4glSwapBuffers();
+}
+
 // ---------------------------------------------------------------- main
 enum AppMode { MODE_MENU, MODE_MATCH, MODE_PAUSE, MODE_RESULTS };
 
 int main()
 {
-	if ( !ps4glInit( 0 ) )
+	if ( !ps4glInit( (size_t)1536 << 20 ) )   // 1.5 GB for textures, scenery and the big shadow map
 		for ( ;; ) {}
 	ps4glLog( "caos: start" );
 	ps4glSetSupersampling( ps4glIsProMode() ? 2 : 1 );
 
 	CreatePrograms();
-	CreateShadowTarget();
-	CreatePreviewTarget();
-	s_tex.Create();
-	BuildArena();
-	BuildCafe();
-	BuildParking();
-	BuildMerida();
-	BuildPark();
-	BuildBolera();
-	BuildPlaya();
-	BuildSportProps();
-	BuildModeProps();
-	BuildRooftop();
-	BuildServerRoom();
-	BuildChairAndPlayer();
-	g_profile.Load();
-	InitPad();
-	LoadCharacters();
 	if ( !g_ui.Init( "/app0/assets/ui/font.cfnt", g_ui_vert, sizeof( g_ui_vert ), g_ui_frag, sizeof( g_ui_frag ) ) )
 		ps4glLog( "caos: UI font failed" );
+	GLuint logo = LoadTexFile( "logo" );
+	g_menu.logoTex = logo;
+	Loading( logo, 0.01f, "Preparando la consola" );
+	CreateShadowTarget();
+	CreatePreviewTarget();
+	CreateArenaPreviewTarget();
+	Loading( logo, 0.04f, "Texturas" );
+	s_tex.Create();
+	struct { void ( *fn )(); const char *name; } steps[] = {
+		{ BuildArena, "Oficina Central" }, { BuildCafe, "Cafetería" }, { BuildParking, "Estacionamiento" }, { BuildMerida, "Plaza de Mérida" },
+		{ BuildPark, "Parque del Bosque" }, { BuildBolera, "Bolera Retro" }, { BuildPlaya, "Playa Caribe" }, { BuildCircuito, "Circuito Urbano" },
+		{ BuildSportProps, "Canchas" }, { BuildModeProps, "Modos de juego" }, { BuildRooftop, "Azotea al Atardecer" }, { BuildServerRoom, "Sala de Servidores" },
+		{ BuildChairAndPlayer, "Sillas" } };
+	const int NS = sizeof( steps ) / sizeof( steps[0] );
+	for ( int k = 0; k < NS; k++ )
+	{
+		Loading( logo, 0.1f + 0.75f * k / NS, steps[k].name );
+		steps[k].fn();
+	}
+	g_profile.Load();
+	InitPad();
+	Loading( logo, 0.88f, "Personajes" );
+	LoadCharacters();
+	Loading( logo, 1.0f, "¡Listo!" );
 	g_menu.Init();
 	srand( (unsigned)sceKernelGetProcessTime() );
 	ps4glLog( "caos: ready" );
@@ -2775,6 +3046,7 @@ int main()
 
 		if ( mode == MODE_MENU )
 		{
+			g_menu.in2 = in2;
 			MenuAction a = g_menu.Update( in, dt, false );
 			PadInput none;
 			GameEvents ev = s_game.Update( none, dt, s_camYaw );
@@ -2852,6 +3124,14 @@ int main()
 					if ( s_game.chests[k].ready && ( fr + k * 7 ) % 14 == 0 )
 						g_fx.Spark( s_game.chests[k].pos + Vec3( ( k % 3 - 1 ) * 0.3f, 0.4f + ( fr % 7 ) * 0.1f, 0.2f ), Vec3( 1.0f, 0.85f, 0.3f ) );
 			}
+			// the magnet: a cyan swirl around whoever has it on
+			for ( int i = 0; i < PLAYER_COUNT; i++ )
+			{
+				const Player &pl = s_game.p[i];
+				if ( !pl.active || pl.magnetT <= 0 ) continue;
+				float an = time * 9 + i;
+				g_fx.Spark( pl.pos + Vec3( cosf( an ) * 0.9f, 0.6f + 0.3f * sinf( time * 5 ), sinf( an ) * 0.9f ), Vec3( 0.3f, 0.9f, 1.0f ) );
+			}
 			for ( Boom &b : s_booms ) b.t += dt;
 			for ( int h = 0; h < 2; h++ ) s_shake[h] = fmaxf( 0.0f, s_shake[h] - 1.6f * dt );
 		}
@@ -2863,11 +3143,11 @@ int main()
 		{
 			s_camYaw = WrapAngle( s_camYaw + 0.06f * dt );
 			Vec3 want = LerpV( Vec3( 0, 0.9f, 0 ), s_game.ball.pos, 0.3f );
-			if ( s_game.BigMap() ) want = Vec3( 0, 0.9f, 1.5f );
+			if ( s_game.BigMap() || s_game.RaceMap() ) want = Vec3( 0, 0.9f, s_game.RaceMap() ? -6.0f : 1.5f );
 			want.y = 0.9f;
 			s_camTarget = LerpV( s_camTarget, want, 0.03f );
 			Vec3 off( sinf( s_camYaw ) * 0.9f, 0.42f, cosf( s_camYaw ) * 0.9f );
-			s_camPos = s_camTarget + off * ( s_game.BigMap() ? 24.0f : 15.0f );
+			s_camPos = s_camTarget + off * ( s_game.RaceMap() ? 32.0f : s_game.BigMap() ? 24.0f : 15.0f );
 			s_viewProj = Mul( Perspective( 0.95f, (float)SCREEN_W / SCREEN_H, 0.1f, 160.0f ), LookAt( s_camPos, s_camTarget, Vec3( 0, 1, 0 ) ) );
 			s_views[0] = View{ 0, SCREEN_W, s_viewProj, s_camPos, -1 };
 			s_viewCount = 1;
@@ -2909,7 +3189,7 @@ int main()
 			want.y = 0.9f;
 			s_camTarget = LerpV( s_camTarget, want, 0.08f );
 			Vec3 off( sinf( s_camYaw ) * cosf( s_camPitch ), sinf( s_camPitch ), cosf( s_camYaw ) * cosf( s_camPitch ) );
-			float camDist = s_game.BigMap() ? 9.5f : 11.5f;
+			float camDist = s_game.BigMap() || s_game.RaceMap() ? 9.5f : 11.5f;
 			if ( s_game.human2 >= 0 && s_game.human >= 0 )
 				camDist = Clampf( 11.5f + Len2D( s_game.p[s_game.human].pos - s_game.p[s_game.human2].pos ) * 0.35f, 11.5f, 19.0f );
 			s_camPos = s_camTarget + off * camDist + shakeOf( 0 );
@@ -2927,6 +3207,9 @@ int main()
 			int pvIndex = 0;
 			PreviewKind pk = g_menu.Preview( pvIndex );
 			if ( pk != PV_NONE ) { RenderPreview( pk, pvIndex, time ); g_menu.previewTex = s_pvTex; }
+			int pvSport = 0, pvArena = g_menu.PreviewArena( pvSport );
+			g_menu.arenaTex = 0;
+			if ( pvArena >= 0 ) { RenderArenaPreview( pvArena, pvSport, time ); g_menu.arenaTex = s_apTex; }
 		}
 
 		// 2D on top

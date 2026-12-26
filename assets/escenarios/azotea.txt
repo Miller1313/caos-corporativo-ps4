@@ -63,18 +63,18 @@ poste_luces          13.9  10.8    0   2.7  alto
 
 # ---- la ciudad alrededor (edificios hundidos: arriba se ve solo su techo)
 edificio_1          -42   -34      0   40   alto   0   -40
-edificio_2          -22   -35     90   34   alto   0   -40
+edificio_2          -22   -40     90   34   alto   0   -40
 edificio_3           -4   -36      0   44   alto   0   -40
 edificio_4           13   -34     90   36   alto   0   -40
 edificio_1           31   -35    180   48   alto   0   -40
 edificio_3           48   -30     90   38   alto   0   -40
-edificio_2          -42    33    180   36   alto   0   -40
-edificio_4          -21    35      0   42   alto   0   -40
+edificio_2          -46    40    180   36   alto   0   -40
+edificio_4          -21    38     90   42   alto   0   -40
 edificio_1            0    36     90   34   alto   0   -40
 edificio_3           20    35    180   46   alto   0   -40
-edificio_2           41    34      0   40   alto   0   -40
+edificio_2           48    40      0   40   alto   0   -40
 edificio_3          -44    -8     90   37   alto   0   -40
 edificio_1          -44    11      0   50   alto   0   -40
 edificio_4           44   -11      0   35   alto   0   -40
-edificio_2           45     8    270   43   alto   0   -40
+edificio_2           52     8    270   43   alto   0   -40
 edificio_1           46    24     90   36   alto   0   -40

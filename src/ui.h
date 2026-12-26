@@ -46,7 +46,8 @@ struct UI
 	void Poly( float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, const Col &c );
 	void Slant( float x, float y, float w, float h, float slant, const Col &c );             // parallelogram
 	void SlantH( float x, float y, float w, float h, float slant, const Col &l, const Col &r );
-	void Image( GLuint tex, float x, float y, float w, float h, const Col &c = Col() );
+	void Image( GLuint tex, float x, float y, float w, float h, const Col &c = Col() );     // render target (upside down)
+	void Picture( GLuint tex, float x, float y, float w, float h, const Col &c = Col() );   // image loaded from a file
 	// text: size = height of capital letters in pixels; y = baseline; returns width
 	float Text( float x, float y, float size, const Col &c, const char *s, Align a = LEFT, Face f = BODY, bool shadow = true );
 	float Textf( float x, float y, float size, const Col &c, Align a, Face f, const char *fmt, ... );

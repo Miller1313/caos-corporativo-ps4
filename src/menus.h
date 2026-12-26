@@ -39,6 +39,13 @@ struct Menu
 	int sportChoice = SPORT_FOOTBALL;   // -1 = random
 	int teamChoice = TEAM_RED;
 	GLuint previewTex = 0;              // filled by main.cpp every frame
+	GLuint arenaTex = 0;                // picture of the chosen scenario (main.cpp renders it)
+	GLuint logoTex = 0;                 // the game logo (modelos/texturas/logo.png)
+	PadInput in2;                       // second controller, so player 2 picks their own character and chair
+	int setupMode = 0;                  // 0 partida rápida, 1 torneo, 2 multijugador local
+	int mpMode = 0;                     // multijugador: 0 = 1 vs 1 sin bots, 1 = rivales con bots, 2 = mismo equipo contra bots
+	int char2 = -1, chair2 = -1;        // what player 2 picked (-1 = automatic)
+	bool modalOnline = false;
 
 	void Init();
 	MenuAction Update( const PadInput &in, float dt, bool inMatch );
@@ -47,6 +54,7 @@ struct Menu
 	void ShowResults( const Game &g, const MatchReward &r, int storyReward, const char *const *names );
 	void BackToHome() { screen = SCR_HOME; sel = 0; }
 	PreviewKind Preview( int &index ) const;
+	int PreviewArena( int &sport ) const;   // scenario to show in the setup screen (-1 = none)
 	void DrawHud( const Game &g, const Mat4 &viewProj, const char *const *playerNames, float time, const Mat4 *viewProj2 = nullptr );
 	void SetPauseInfo( const Game *g ) { pauseGame = g; }
 
@@ -70,6 +78,8 @@ private:
 		bool mvpIsMe = false;
 	} res;
 
+	enum { R_MPMODE, R_RULES, R_LENGTH, R_DIFF, R_EVENTS, R_TEAM, R_CHAR, R_CHAIR, R_CHAR2, R_CHAIR2 };
+	int SetupRows( int *rows ) const;
 	void Go( Screen s ) { returnTo = screen; screen = s; sel = 0; scroll = 0; anim = 0; }
 	void Flash( const char *msg );
 	MatchConfig BuildConfig( int sport );

@@ -215,6 +215,13 @@ void UI::Image( GLuint tex, float x, float y, float w, float h, const Col &c )
 	UseTex( m_tex );
 }
 
+void UI::Picture( GLuint tex, float x, float y, float w, float h, const Col &c )
+{
+	UseTex( tex );
+	Quad( x, y, x + w, y + h, 0, 0, 1, 1, c );
+	UseTex( m_tex );
+}
+
 float UI::Width( float size, const char *s, Face fc ) const
 {
 	const FaceData &F = m_face[fc];

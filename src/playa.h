@@ -40,6 +40,8 @@ enum { CHESTS = 6 };
 
 const std::vector<PlayaPiece> &Pieces();
 Vec3 ChestSpot( int k );
+Vec3 Entrance( int team, int k, bool inside );   // the three ways into a base (0 north-east, 1 east, 2 south-east)
+Vec3 RouteVia( int route );                      // middle of the three routes (0 sea, 1 north of the hut, 2 south)
 bool InWater( const Vec3 &p );                        // mar o laguna
 // empuja un círculo fuera de las piezas y lo mantiene dentro del mapa; devuelve true si chocó
 bool Collide( Vec3 &pos, Vec3 &vel, float r );

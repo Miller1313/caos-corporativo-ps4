@@ -71,11 +71,12 @@ void Build()
 		AddLine( PK_FENCE, F5, 5, 2.0f, 0.3f, m );
 		// the ring of sandbags around the base, with five ways in
 		const float bx = -Playa::BASE_X, R = Playa::BASE_R;
-		AddArc( bx, 0, R, -112, -73, m );
-		AddArc( bx, 0, R, -47, -13, m );
-		AddArc( bx, 0, R, 13, 47, m );
-		AddArc( bx, 0, R, 73, 112, m );
-		AddArc( bx, 0, R, 118, 242, m );
+		// three wide ways in facing the field (north-east, east, south-east)
+		AddArc( bx, 0, R, -114, -84, m );
+		AddArc( bx, 0, R, -49, -17, m );
+		AddArc( bx, 0, R, 17, 49, m );
+		AddArc( bx, 0, R, 84, 114, m );
+		AddArc( bx, 0, R, 120, 240, m );
 		AddLine( PK_SANDBAG, LN, 3, 2.1f, 0.95f, m );
 		AddLine( PK_SANDBAG, LS, 3, 2.1f, 0.95f, m );
 		float a = s == 0 ? 0.0f : 3.14159265f;
@@ -168,7 +169,7 @@ void BuildGrid()
 		Vec3 p = CellCentre( c );
 		bool b = p.x < Playa::MIN_X + CHAIR * 0.6f || p.x > Playa::MAX_X - CHAIR * 0.6f || p.z < Playa::MIN_Z + CHAIR * 0.6f || p.z > Playa::MAX_Z - CHAIR * 0.6f;
 		for ( size_t k = 0; !b && k < s_pieces.size(); k++ )
-			if ( PieceDist( s_pieces[k], p.x, p.z ) < CHAIR + 0.08f ) b = true;
+			if ( PieceDist( s_pieces[k], p.x, p.z ) < CHAIR + 0.02f ) b = true;
 		s_block[c] = b ? 1 : 0;
 	}
 	s_gridReady = true;
@@ -255,6 +256,20 @@ bool AStar( int a, int b, std::vector<int> &path )
 namespace Playa
 {
 const std::vector<PlayaPiece> &Pieces() { Build(); return s_pieces; }
+
+Vec3 Entrance( int team, int k, bool inside )
+{
+	static const float A[3] = { -66, 0, 66 };
+	float a = A[k % 3] * 0.0174533f, r = inside ? BASE_R - 1.6f : BASE_R + 1.8f;
+	float bx = team == 0 ? -BASE_X : BASE_X, m = team == 0 ? 1.0f : -1.0f;
+	return Vec3( bx + cosf( a ) * r * m, 0, sinf( a ) * r );
+}
+
+Vec3 RouteVia( int route )
+{
+	static const float Z[3] = { -7.6f, -3.4f, 5.3f };   // by the sea, north of the hut, south of the hut
+	return Vec3( 0, 0, Z[route % 3] );
+}
 
 Vec3 ChestSpot( int k )
 {

@@ -46,6 +46,37 @@ static float Fbm( float x, float y, int period )
 	return s;
 }
 
+}
+void TexImageMips( int w, int h, const uint8_t *px )
+{
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px );
+	std::vector<uint8_t> a, b;
+	const uint8_t *src = px;
+	int level = 0;
+	while ( w > 1 || h > 1 )
+	{
+		int nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;
+		b.resize( (size_t)nw * nh * 4 );
+		for ( int y = 0; y < nh; y++ )
+		{
+			const uint8_t *r0 = src + (size_t)( y * 2 < h ? y * 2 : h - 1 ) * w * 4, *r1 = src + (size_t)( y * 2 + 1 < h ? y * 2 + 1 : h - 1 ) * w * 4;
+			uint8_t *d = &b[(size_t)y * nw * 4];
+			for ( int x = 0; x < nw; x++, d += 4 )
+			{
+				int x0 = x * 2 < w ? x * 2 : w - 1, x1 = x * 2 + 1 < w ? x * 2 + 1 : w - 1;
+				for ( int c = 0; c < 4; c++ ) d[c] = (uint8_t)( ( r0[x0 * 4 + c] + r0[x1 * 4 + c] + r1[x0 * 4 + c] + r1[x1 * 4 + c] + 2 ) >> 2 );
+			}
+		}
+		level++;
+		glTexImage2D( GL_TEXTURE_2D, level, GL_RGBA, nw, nh, 0, GL_RGBA, GL_UNSIGNED_BYTE, b.data() );
+		a.swap( b );
+		src = a.data();
+		w = nw; h = nh;
+	}
+}
+
+namespace
+{
 static GLuint Upload( const Img &img )
 {
 	GLuint t;
@@ -55,8 +86,7 @@ static GLuint Upload( const Img &img )
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT );
-	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, img.n, img.n, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.px.data() );
-	glGenerateMipmap( GL_TEXTURE_2D );
+	TexImageMips( img.n, img.n, img.px.data() );
 	return t;
 }
 }
@@ -82,10 +112,11 @@ static GLuint LoadFile( const char *name )
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT );
-	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)wh[0], (GLsizei)wh[1], 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data() );
-	glGenerateMipmap( GL_TEXTURE_2D );
+	TexImageMips( (int)wh[0], (int)wh[1], px.data() );
 	return t;
 }
+
+GLuint LoadTexFile( const char *name ) { return LoadFile( name ); }
 
 static void LoadFiles( Textures &t );
 

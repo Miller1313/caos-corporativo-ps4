@@ -13,7 +13,7 @@ int Game::Target() const
 	case SPORT_VOLLEYBALL: return 11;
 	case SPORT_HANDBALL: return 7;
 	case SPORT_DODGEBALL: return 9;
-	case SPORT_RACE: return 20;
+	case SPORT_RACE: return 12;
 	case SPORT_FLAG: return 3;
 	case SPORT_BOWLING: return 15;
 	case SPORT_ROYALE: return 3;

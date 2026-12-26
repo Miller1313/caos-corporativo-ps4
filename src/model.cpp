@@ -1,4 +1,5 @@
 #include "model.h"
+#include "textures.h"
 #include <stdio.h>
 #include <string.h>
 #include "ps4gl.h"
@@ -108,8 +109,7 @@ bool Model::Load( const char *path )
 		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
 		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT );
 		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT );
-		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)n, (GLsizei)n, 0, GL_RGBA, GL_UNSIGNED_BYTE, px );
-		glGenerateMipmap( GL_TEXTURE_2D );
+		TexImageMips( (int)n, (int)n, px );
 		textures.push_back( t );
 	}
 	uint32_t nj = r.Val<uint32_t>();
