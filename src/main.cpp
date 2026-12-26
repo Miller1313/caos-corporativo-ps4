@@ -274,6 +274,11 @@ static void BuildArena()
 			s_maskSport = SPORT_BIT( SPORT_FOOTBALL );
 			AddStatic( d, Mat( s_tex.futbol, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
+		if ( s_tex.royale )
+		{
+			s_maskSport = SPORT_BIT( SPORT_ROYALE );
+			AddStatic( d, Mat( s_tex.royale, Vec3( 1, 1, 1 ), 0.5f, 60, 0.05f ), false );
+		}
 		if ( s_tex.carrera )
 		{
 			s_maskSport = SPORT_BIT( SPORT_RACE );
@@ -290,7 +295,7 @@ static void BuildArena()
 			AddStatic( d, Mat( s_tex.balonmano, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
 		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | ( s_tex.balonmano ? 0u : SPORT_BIT( SPORT_HANDBALL ) ) | ( s_tex.quemado ? 0u : SPORT_BIT( SPORT_DODGEBALL ) ) | ( s_tex.carrera ? 0u : SPORT_BIT( SPORT_RACE ) ) |
-		              SPORT_BIT( SPORT_FLAG ) | SPORT_BIT( SPORT_BOWLING ) | SPORT_BIT( SPORT_ROYALE );
+		              SPORT_BIT( SPORT_FLAG ) | SPORT_BIT( SPORT_BOWLING ) | ( s_tex.royale ? 0u : SPORT_BIT( SPORT_ROYALE ) );
 		AddStatic( d, Mat( s_tex.carpet, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		s_maskSport = SPORT_BIT( SPORT_HOCKEY );
 		if ( s_tex.iceFromFile )
@@ -673,50 +678,94 @@ static void BuildRooftop()
 	s_maskArena = 0xFFFFFFFFu;
 }
 
-// Sala de Servidores: dark room with racks and blinking lights
+// Sala de Servidores: raised-floor room, three side rooms, cable trays and the glow of the racks
 static void BuildServerRoom()
 {
 	s_maskArena = ARENA_BIT( ARENA_SERVERS );
 	s_maskSport = 0xFFFFFFFFu;
-	const float HX = 26.0f, HZ = 19.0f, H = 5.0f;
+	const float HX = 28.4f, HZ = 20.5f, H = 5.0f;
 	{
 		MeshData d;
-		d.AddPlane( HX * 2, HZ * 2, HX * 1.6f, HZ * 1.6f );
-		AddStatic( d, Mat( s_tex.floorTile, Vec3( 0.32f, 0.34f, 0.38f ), 0.7f, 90 ), false );
+		d.AddPlane( HX * 2, HZ * 2, HX / 1.2f, HZ / 1.2f );
+		if ( s_tex.pisoServer ) AddStatic( d, Mat( s_tex.pisoServer, Vec3( 0.85f, 0.87f, 0.9f ), 0.6f, 80 ), false );
+		else AddStatic( d, Mat( s_tex.floorTile, Vec3( 0.32f, 0.34f, 0.38f ), 0.7f, 90 ), false );
 	}
-	{
-		MeshData w, c;
-		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, -HZ ) );
-		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.25f ), Translate( 0, H / 2, HZ ) );
-		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( -HX, H / 2, 0 ) );
-		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.25f ), Translate( HX, H / 2, 0 ) );
+	{	// outer walls, ceiling, the three side rooms (batteries NW, monitoring SW, storage SE) and the door
+		MeshData w, c, door, reader;
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.4f ), Translate( 0, H / 2, -HZ ) );
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.4f ), Translate( 0, H / 2, HZ ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.4f ), Translate( -HX, H / 2, 0 ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.4f ), Translate( HX, H / 2, 0 ) );
+		// side rooms: one wall along x and one along z each, with a 1.6 m gap as the doorway
+		PLACE( w, AddBox( 11.6f, H, 0.2f, 0.4f ), Translate( -22.6f, H / 2, -9.1f ) );
+		PLACE( w, AddBox( 0.2f, H, 7.6f, 0.4f ), Translate( -16.6f, H / 2, -16.7f ) );
+		PLACE( w, AddBox( 11.6f, H, 0.2f, 0.4f ), Translate( -22.6f, H / 2, 8.4f ) );
+		PLACE( w, AddBox( 0.2f, H, 8.4f, 0.4f ), Translate( -16.6f, H / 2, 16.3f ) );
+		PLACE( w, AddBox( 12.0f, H, 0.2f, 0.4f ), Translate( 22.4f, H / 2, 8.0f ) );
+		PLACE( w, AddBox( 0.2f, H, 8.8f, 0.4f ), Translate( 16.4f, H / 2, 16.1f ) );
 		PLACE( c, AddBox( HX * 2, 0.2f, HZ * 2, 0.5f ), Translate( 0, H + 0.1f, 0 ) );
-		AddStatic( w, Mat( s_tex.wall, Vec3( 0.22f, 0.24f, 0.3f ), 0.1f, 20 ), false );
+		PLACE( door, AddBox( 1.4f, 2.3f, 0.1f ), Translate( 14.6f, 1.15f, HZ - 0.2f ) );
+		PLACE( reader, AddBox( 0.14f, 0.2f, 0.06f ), Translate( 13.5f, 1.3f, HZ - 0.2f ) );
+		if ( s_tex.paredServer ) AddStatic( w, Mat( s_tex.paredServer, Vec3( 1, 1, 1 ), 0.15f, 20 ), false );
+		else AddStatic( w, Mat( s_tex.wall, Vec3( 0.22f, 0.24f, 0.3f ), 0.1f, 20 ), false );
+		AddStatic( door, Mat( s_tex.metal, Vec3( 0.35f, 0.37f, 0.42f ), 0.8f, 100 ), false );
+		AddStatic( reader, Mat( s_tex.white, Vec3( 0.1f, 1.0f, 0.3f ), 0, 4, 1.4f ), false );
 		s_roof = true;
-		AddStatic( c, Mat( s_tex.ceiling, Vec3( 0.15f, 0.16f, 0.2f ), 0.0f, 4 ), false );
+		AddStatic( c, Mat( s_tex.techoServer ? s_tex.techoServer : s_tex.ceiling, s_tex.techoServer ? Vec3( 0.7f, 0.7f, 0.75f ) : Vec3( 0.15f, 0.16f, 0.2f ), 0.0f, 4 ), false );
 		s_roof = false;
 	}
-	{
-		MeshData racks, green, cyan, strips;
-		for ( int row = 0; row < 2; row++ )
-			for ( int k = -10; k <= 10; k++ )
+	{	// precision air conditioners (east and west walls) and network cabinets
+		MeshData crac, grille, cab, leds;
+		for ( int s = -1; s <= 1; s += 2 )
+			for ( int k = -1; k <= 1; k += 2 )
 			{
-				float z = row ? 14.5f : -14.5f, x = k * 2.2f;
-				PLACE( racks, AddBox( 1.9f, 2.4f, 1.1f ), Translate( x, 1.2f, z ) );
-				for ( int l = 0; l < 6; l++ )
-				{
-					float y = 0.4f + l * 0.33f, face = row ? z - 0.56f : z + 0.56f;
-					bool g = ( ( k * 7 + l * 3 + row ) % 5 ) < 2;
-					PLACE( g ? green : cyan, AddBox( 0.25f, 0.04f, 0.02f ), Translate( x - 0.6f + ( ( k + l ) % 3 ) * 0.3f, y, face ) );
-				}
+				float x = s * 26.6f, z = k * 4.1f;
+				PLACE( crac, AddBox( 1.0f, 2.1f, 1.8f ), Translate( x, 1.05f, z ) );
+				PLACE( grille, AddBox( 0.04f, 1.2f, 1.4f ), Translate( x - s * 0.52f, 1.3f, z ) );
+				PLACE( leds, AddBox( 0.04f, 0.08f, 0.3f ), Translate( x - s * 0.52f, 2.0f, z ) );
 			}
-		for ( int k = -2; k <= 2; k++ ) PLACE( strips, AddBox( HX * 1.6f, 0.05f, 0.18f ), Translate( 0, H - 0.05f, k * 6.0f ) );
-		AddStatic( racks, Mat( s_tex.metal, Vec3( 0.07f, 0.08f, 0.1f ), 0.7f, 90 ), true );
-		AddStatic( green, Mat( s_tex.white, Vec3( 0.2f, 1.0f, 0.4f ), 0, 4, 1.4f ), false );
-		AddStatic( cyan, Mat( s_tex.white, Vec3( 0.1f, 0.85f, 1.0f ), 0, 4, 1.4f ), false );
+		PLACE( cab, AddBox( 1.1f, 1.9f, 1.1f ), Translate( 13.4f, 0.95f, -12.7f ) );
+		PLACE( cab, AddBox( 1.1f, 1.9f, 1.1f ), Translate( -13.3f, 0.95f, 12.6f ) );
+		PLACE( leds, AddBox( 0.6f, 0.05f, 0.04f ), Translate( 13.4f, 1.5f, -12.13f ) );
+		PLACE( leds, AddBox( 0.6f, 0.05f, 0.04f ), Translate( -13.3f, 1.5f, 12.03f ) );
+		AddStatic( crac, Mat( s_tex.metal, Vec3( 0.82f, 0.84f, 0.86f ), 0.6f, 60 ), true );
+		AddStatic( grille, Mat( s_tex.white, Vec3( 0.15f, 0.16f, 0.18f ), 0.3f, 20 ), false );
+		AddStatic( cab, Mat( s_tex.metal, Vec3( 0.08f, 0.09f, 0.11f ), 0.7f, 90 ), true );
+		AddStatic( leds, Mat( s_tex.white, Vec3( 0.2f, 1.0f, 0.4f ), 0, 4, 1.4f ), false );
+	}
+	{	// cable trays hanging over the rack rows and cyan light strips
+		MeshData trays, strips;
+		for ( int s = -1; s <= 1; s += 2 )
+		{
+			PLACE( trays, AddBox( 24.0f, 0.08f, 0.6f ), Translate( 0, 3.2f, s * 14.4f ) );
+			PLACE( trays, AddBox( 0.6f, 0.08f, 13.0f ), Translate( s * 20.2f, 3.2f, 0 ) );
+		}
+		for ( int k = -2; k <= 2; k++ ) PLACE( strips, AddBox( HX * 1.6f, 0.05f, 0.18f ), Translate( 0, H - 0.05f, k * 6.5f ) );
+		AddStatic( trays, Mat( s_tex.metal, Vec3( 0.55f, 0.57f, 0.6f ), 0.8f, 100 ), false );
 		s_roof = true;
 		AddStatic( strips, Mat( s_tex.white, Vec3( 0.3f, 0.8f, 1.0f ), 0, 4, 1.2f ), false );
 		s_roof = false;
+	}
+	if ( LoadLayout( "servidores" ) == 0 )
+	{	// racks made of boxes when there are no models
+		MeshData racks;
+		for ( int row = 0; row < 2; row++ )
+			for ( int k = -5; k <= 5; k++ ) PLACE( racks, AddBox( 1.2f, 2.2f, 1.1f ), Translate( k * 2.0f, 1.1f, row ? 14.3f : -14.3f ) );
+		AddStatic( racks, Mat( s_tex.metal, Vec3( 0.07f, 0.08f, 0.1f ), 0.7f, 90 ), true );
+	}
+	{	// blinking-looking status lights on the faces of the rack rows (they glow, the game makes them shine)
+		MeshData green, cyan;
+		for ( int s = -1; s <= 1; s += 2 )
+			for ( int r = 0; r < 2; r++ )
+				for ( int k = 0; k < 14; k++ )
+				{
+					float zFace = s * ( 14.4f + ( r ? 1.25f : -1.25f ) );
+					float x = ( k < 7 ? -11.0f : 2.1f ) + ( k % 7 ) * 1.38f;
+					for ( int l = 0; l < 4; l++ )
+						PLACE( ( ( k * 7 + l * 3 + r ) % 5 ) < 2 ? green : cyan, AddBox( 0.22f, 0.035f, 0.02f ), Translate( x + ( l % 2 ) * 0.3f - 0.15f, 0.5f + l * 0.38f, zFace ) );
+				}
+		AddStatic( green, Mat( s_tex.white, Vec3( 0.2f, 1.0f, 0.4f ), 0, 4, 1.4f ), false );
+		AddStatic( cyan, Mat( s_tex.white, Vec3( 0.1f, 0.85f, 1.0f ), 0, 4, 1.4f ), false );
 	}
 	s_maskArena = 0xFFFFFFFFu;
 }

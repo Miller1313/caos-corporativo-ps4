@@ -1,0 +1,156 @@
+# Sala de Servidores — dónde va cada objeto (lo puedes editar tú).
+# Una línea por objeto:   modelo   x   z   giro   medida   alto|ancho   [sombra 1|0]   [subir]
+# Centro de la arena = 0 0. x a lo largo, z a lo ancho (negativo = norte). La sala va de x -28,4 a 28,4 y de z -20,5 a 20,5.
+# No pongas nada entre x -16..16 y z -10..10.
+# Paredes, cuartos, puerta, aires de precisión, gabinetes, bandejas de cables y luces los dibuja el juego.
+# Las hileras de racks se miran de frente (pasillo frío): las del lado de la pared con giro 180 o 0 según el lado.
+
+# ---- racks del norte (dos bloques de dos hileras) y del noreste
+rack_1   -11.00 -16.60   180   2.1  alto
+rack_1    -9.62 -16.60   180   2.1  alto
+rack_1    -8.24 -16.60   180   2.1  alto
+rack_1    -6.86 -16.60   180   2.1  alto
+rack_1    -5.48 -16.60   180   2.1  alto
+rack_1    -4.10 -16.60   180   2.1  alto
+rack_1    -2.72 -16.60   180   2.1  alto
+rack_1   -11.00 -12.40     0   2.1  alto
+rack_1    -9.62 -12.40     0   2.1  alto
+rack_1    -8.24 -12.40     0   2.1  alto
+rack_1    -6.86 -12.40     0   2.1  alto
+rack_1    -5.48 -12.40     0   2.1  alto
+rack_1    -4.10 -12.40     0   2.1  alto
+rack_1    -2.72 -12.40     0   2.1  alto
+rack_1     2.10 -16.60   180   2.1  alto
+rack_1     3.48 -16.60   180   2.1  alto
+rack_1     4.86 -16.60   180   2.1  alto
+rack_1     6.24 -16.60   180   2.1  alto
+rack_1     7.62 -16.60   180   2.1  alto
+rack_1     9.00 -16.60   180   2.1  alto
+rack_1    10.38 -16.60   180   2.1  alto
+rack_1     2.10 -12.40     0   2.1  alto
+rack_1     3.48 -12.40     0   2.1  alto
+rack_1     4.86 -12.40     0   2.1  alto
+rack_1     6.24 -12.40     0   2.1  alto
+rack_1     7.62 -12.40     0   2.1  alto
+rack_1     9.00 -12.40     0   2.1  alto
+rack_1    10.38 -12.40     0   2.1  alto
+rack_2    17.20 -16.60   180   2.1  alto
+rack_2    18.30 -16.60   180   2.1  alto
+rack_2    19.40 -16.60   180   2.1  alto
+rack_2    20.50 -16.60   180   2.1  alto
+rack_2    21.60 -16.60   180   2.1  alto
+rack_2    22.70 -16.60   180   2.1  alto
+rack_2    17.20 -12.40     0   2.1  alto
+rack_2    18.30 -12.40     0   2.1  alto
+rack_2    19.40 -12.40     0   2.1  alto
+rack_2    20.50 -12.40     0   2.1  alto
+rack_2    21.60 -12.40     0   2.1  alto
+rack_2    22.70 -12.40     0   2.1  alto
+
+# ---- racks del sur
+rack_1   -11.00  12.20   180   2.1  alto
+rack_1    -9.62  12.20   180   2.1  alto
+rack_1    -8.24  12.20   180   2.1  alto
+rack_1    -6.86  12.20   180   2.1  alto
+rack_1    -5.48  12.20   180   2.1  alto
+rack_1    -4.10  12.20   180   2.1  alto
+rack_1    -2.72  12.20   180   2.1  alto
+rack_1   -11.00  16.40     0   2.1  alto
+rack_1    -9.62  16.40     0   2.1  alto
+rack_1    -8.24  16.40     0   2.1  alto
+rack_1    -6.86  16.40     0   2.1  alto
+rack_1    -5.48  16.40     0   2.1  alto
+rack_1    -4.10  16.40     0   2.1  alto
+rack_1    -2.72  16.40     0   2.1  alto
+rack_1     2.10  12.20   180   2.1  alto
+rack_1     3.48  12.20   180   2.1  alto
+rack_1     4.86  12.20   180   2.1  alto
+rack_1     6.24  12.20   180   2.1  alto
+rack_1     7.62  12.20   180   2.1  alto
+rack_1     9.00  12.20   180   2.1  alto
+rack_1    10.38  12.20   180   2.1  alto
+rack_1     2.10  16.40     0   2.1  alto
+rack_1     3.48  16.40     0   2.1  alto
+rack_1     4.86  16.40     0   2.1  alto
+rack_1     6.24  16.40     0   2.1  alto
+rack_1     7.62  16.40     0   2.1  alto
+rack_1     9.00  16.40     0   2.1  alto
+rack_1    10.38  16.40     0   2.1  alto
+
+# ---- racks del oeste y del este (hileras cortas)
+rack_2   -23.60  -6.00   180   2.1  alto
+rack_2   -22.50  -6.00   180   2.1  alto
+rack_2   -21.40  -6.00   180   2.1  alto
+rack_2   -20.30  -6.00   180   2.1  alto
+rack_2   -19.20  -6.00   180   2.1  alto
+rack_2   -23.60  -2.20     0   2.1  alto
+rack_2   -22.50  -2.20     0   2.1  alto
+rack_2   -21.40  -2.20     0   2.1  alto
+rack_2   -20.30  -2.20     0   2.1  alto
+rack_2   -19.20  -2.20     0   2.1  alto
+rack_2   -23.60   2.40   180   2.1  alto
+rack_2   -22.50   2.40   180   2.1  alto
+rack_2   -21.40   2.40   180   2.1  alto
+rack_2   -20.30   2.40   180   2.1  alto
+rack_2   -19.20   2.40   180   2.1  alto
+rack_2   -23.60   6.20     0   2.1  alto
+rack_2   -22.50   6.20     0   2.1  alto
+rack_2   -21.40   6.20     0   2.1  alto
+rack_2   -20.30   6.20     0   2.1  alto
+rack_2   -19.20   6.20     0   2.1  alto
+rack_2    17.60  -6.00   180   2.1  alto
+rack_2    18.70  -6.00   180   2.1  alto
+rack_2    19.80  -6.00   180   2.1  alto
+rack_2    20.90  -6.00   180   2.1  alto
+rack_2    22.00  -6.00   180   2.1  alto
+rack_2    17.60  -2.20     0   2.1  alto
+rack_2    18.70  -2.20     0   2.1  alto
+rack_2    19.80  -2.20     0   2.1  alto
+rack_2    20.90  -2.20     0   2.1  alto
+rack_2    22.00  -2.20     0   2.1  alto
+rack_2    17.60   2.40   180   2.1  alto
+rack_2    18.70   2.40   180   2.1  alto
+rack_2    19.80   2.40   180   2.1  alto
+rack_2    20.90   2.40   180   2.1  alto
+rack_2    22.00   2.40   180   2.1  alto
+rack_2    17.60   6.20     0   2.1  alto
+rack_2    18.70   6.20     0   2.1  alto
+rack_2    19.80   6.20     0   2.1  alto
+rack_2    20.90   6.20     0   2.1  alto
+rack_2    22.00   6.20     0   2.1  alto
+
+# ---- baterías y UPS (cuarto del noroeste)
+ups      -27.4  -19.0   -90   1.8  alto
+ups      -27.4  -17.0   -90   1.8  alto
+ups      -27.4  -15.0   -90   1.8  alto
+ups      -27.4  -13.0   -90   1.8  alto
+ups      -27.4  -11.0   -90   1.8  alto
+ups      -23.4  -15.2     0   1.8  alto
+ups      -23.4  -13.0     0   1.8  alto
+ups      -21.6  -15.2     0   1.8  alto
+ups      -21.6  -13.0     0   1.8  alto
+
+# ---- monitoreo (cuarto del suroeste): escritorio mirando a la pantalla de la pared oeste
+escritorio_monitoreo -22.5 14.2  90  2.6  ancho
+pantalla_pared -28.1   14.2     0   1.6  alto   0   1.0
+
+# ---- carrito y cajas (cuarto del sureste)
+carrito_herramientas 20.5 14.5  30  1.1  ancho
+caja       26.6   10.5     0   0.6  ancho
+caja       26.6   11.4    20   0.6  ancho
+caja       26.6   12.3   -10   0.6  ancho
+caja       24.0   19.0     5   0.6  ancho
+caja       25.0   19.0    30   0.6  ancho
+caja       22.2   19.0   -15   0.6  ancho
+caja       26.6   15.0    10   0.6  ancho
+
+# ---- extintores junto a la puerta y en el norte
+extintor   12.6   19.9   180   0.7  alto   0   0.9
+extintor   11.8   19.9   180   0.7  alto   0   0.9
+extintor  -15.3  -19.9     0   0.7  alto   0   0.9
+
+# ---- cámaras de seguridad en las esquinas, arriba
+camara    -27.6  -19.7    -45   0.35 alto   0   3.6
+camara     27.6  -19.7     45   0.35 alto   0   3.6
+camara    -27.6   19.7   -135   0.35 alto   0   3.6
+camara     27.6   19.7    135   0.35 alto   0   3.6

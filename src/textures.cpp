@@ -358,5 +358,9 @@ static void LoadFiles( Textures &t )
 	t.pisoParking = LoadFile( "piso_estacionamiento" );
 	t.paredParking = LoadFile( "pared_estacionamiento" );
 	t.techoParking = LoadFile( "techo_estacionamiento" );
+	t.royale = LoadFile( "cancha_royale" );
+	t.pisoServer = LoadFile( "piso_servidores" );
+	t.paredServer = LoadFile( "pared_servidores" );
+	t.techoServer = LoadFile( "techo_servidores" );
 	if ( GLuint x = LoadFile( "cancha_voleibol" ) ) t.courtVolley = x;
 }
