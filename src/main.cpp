@@ -23,7 +23,7 @@
 #include "playa.h"
 #include "circuito.h"
 
-static const int SCREEN_W = 1920, SCREEN_H = 1080, SHADOW_SIZE = 4096;
+static const int SCREEN_W = 1920, SCREEN_H = 1080, SHADOW_SIZE = 2048;
 
 // ---------------------------------------------------------------- materials and draw items
 struct Material
@@ -186,7 +186,7 @@ static void FlushBatch( PropBatch &b )
 	if ( b.d.v.empty() ) return;
 	const ModelMaterial &mm = b.m->mats[b.mat >= 0 && b.mat < (int)b.m->mats.size() ? b.mat : 0];
 	GLuint tex = mm.tex >= 0 && mm.tex < (int)b.m->textures.size() ? b.m->textures[mm.tex] : s_tex.white;
-	AddStatic( b.d, Mat( tex, Vec3( mm.color[0], mm.color[1], mm.color[2] ), mm.shine * 0.85f, mm.shininess ), b.shadow );
+	AddStatic( b.d, Mat( tex, Vec3( mm.color[0], mm.color[1], mm.color[2] ), mm.shine * 0.7f, mm.shininess ), b.shadow );
 	b.d = MeshData();
 }
 
@@ -266,7 +266,7 @@ static void BuildArena()
 	{	// polished tile floor of the hall, 1 m tiles
 		MeshData d;
 		d.AddPlane( HX * 2, HZ * 2, HX, HZ );
-		if ( s_tex.pisoOficina ) AddStatic( d, Mat( s_tex.pisoOficina, Vec3( 1, 1, 1 ), 0.45f, 70 ), false );
+		if ( s_tex.pisoOficina ) AddStatic( d, Mat( s_tex.pisoOficina, Vec3( 1, 1, 1 ), 0.08f, 10 ), false );
 		else AddStatic( d, Mat( s_tex.floorTile, Vec3( 1, 1, 1 ), 0.55f, 60 ), false );
 	}
 	{	// the carpet field
@@ -1376,23 +1376,12 @@ static void BuildPlaya()
 				else if ( mRock ) PlaceProp( mRock, PropXf( mRock, x, z, Rnd( 0, 360 ), Rnd( 1.2f, 2.6f ), true ), true );
 			}
 		};
-		band( -35.0f, -29.0f, -9.0f, 22.0f, 52 );
-		band( 29.0f, 35.0f, -9.0f, 22.0f, 52 );
-		band( -29.0f, 29.0f, 17.0f, 23.0f, 70 );
+		band( -35.0f, -29.0f, -9.0f, 22.0f, 34 );
+		band( 29.0f, 35.0f, -9.0f, 22.0f, 34 );
+		band( -29.0f, 29.0f, 17.0f, 23.0f, 46 );
 		band( -42.0f, -35.0f, -6.0f, 28.0f, 12 );
 		band( 35.0f, 42.0f, -6.0f, 28.0f, 12 );
-		band( -40.0f, 40.0f, 23.0f, 32.0f, 44 );
-		{	// loungers and umbrellas along the north-east and north-west corners of the sand, outside the map
-			const Model *mUmb = GetProp( "sombrilla" ), *mLounge = GetProp( "tumbona" ), *mKiosk = GetProp( "kiosco" );
-			for ( int s2 = -1; s2 <= 1; s2 += 2 )
-				for ( int k = 0; k < 3; k++ )
-				{
-					float x = s2 * ( 30.5f + k * 2.6f ), z = -10.0f + ( k % 2 ) * 1.2f;
-					if ( mUmb ) PlaceProp( mUmb, PropXf( mUmb, x, z + 1.2f, Rnd( 0, 360 ), 2.4f, false ), true );
-					if ( mLounge ) PlaceProp( mLounge, PropXf( mLounge, x, z, 90, 1.9f, true ), true );
-				}
-			if ( mKiosk ) { PlaceProp( mKiosk, PropXf( mKiosk, -33.0f, -6.0f, 60, 2.6f, true ), true ); PlaceProp( mKiosk, PropXf( mKiosk, 33.0f, -6.0f, -60, 2.6f, true ), true ); }
-		}
+		band( -40.0f, 40.0f, 23.0f, 32.0f, 26 );
 		if ( mSurf )
 		{
 			PlaceProp( mSurf, PropXf( mSurf, -29.6f, -9.5f, 20, 2.1f, false ), true );

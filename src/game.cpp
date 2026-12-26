@@ -381,6 +381,34 @@ void Game::UpdateBot( int idx, float dt, GameEvents &ev )
 	MovePlayer( pl, wish, false, dt );
 }
 
+// the boards are walls for the ball too: it never leaves the court (only into the net of the goal)
+void Game::ContainBall()
+{
+	if ( NoBall() ) return;
+	if ( holder >= 0 && !Volley() ) return;
+	Ball &b = ball;
+	float r = ballR;
+	if ( Volley() )
+	{
+		// volleyball: a ball that goes past the boards drops right there, still counted as out
+		float ex = FIELD_HALF_X + 0.05f, ez = FIELD_HALF_Z + 0.05f;
+		if ( fabsf( b.pos.z ) > ez ) { b.pos.z = b.pos.z > 0 ? ez : -ez; b.vel.z = 0; b.vel.x *= 0.3f; }
+		if ( fabsf( b.pos.x ) > ex ) { b.pos.x = b.pos.x > 0 ? ex : -ex; b.vel.x = 0; b.vel.z *= 0.3f; }
+		return;
+	}
+	float lz = FIELD_HALF_Z - r;
+	if ( fabsf( b.pos.z ) > lz ) { b.pos.z = b.pos.z > 0 ? lz : -lz; b.vel.z = -b.vel.z * 0.6f; }
+	float lx = FIELD_HALF_X - r;
+	bool mouth = GoalSport() && fabsf( b.pos.z ) < GOAL_HALF_W - r * 0.5f;
+	if ( mouth ) lx = FIELD_HALF_X + GOAL_DEPTH - r;
+	if ( fabsf( b.pos.x ) > lx ) { b.pos.x = b.pos.x > 0 ? lx : -lx; b.vel.x = -b.vel.x * 0.6f; }
+	if ( GoalSport() && fabsf( b.pos.x ) > FIELD_HALF_X )
+	{
+		float gz = GOAL_HALF_W - r;
+		if ( fabsf( b.pos.z ) > gz ) { b.pos.z = b.pos.z > 0 ? gz : -gz; b.vel.z = -b.vel.z * 0.5f; }
+	}
+}
+
 // R1 imán: atrae la pelota (o al rival en los modos sin pelota) con fuerza durante unos segundos
 void Game::Magnet( float dt )
 {
@@ -715,6 +743,7 @@ GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput, con
 		if ( !p[i].human && p[i].active && !p[i].fallen ) UpdateBot( i, dt, ev );
 
 	Physics( dt, ev );
+	ContainBall();
 	CartPhysics( dt, ev );
 	Clock( dt, ev );
 	Events( dt, ev );

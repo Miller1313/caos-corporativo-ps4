@@ -26,20 +26,14 @@ void main()
 	if (texel.w < 0.5) discard;   // leaves, fences: cut-out texture parts
 	vec3 albedo = texel.xyz * texel.xyz * u_color.xyz;
 
-	// shadow: nine taps (soft edges), depth decoded from RGBA8
+	// shadow: four taps, depth decoded from RGBA8
 	vec3 sc = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;
+	float d0 = dot(texture2D(u_shadow, sc.xy + vec2(-0.5, -0.5) * u_shadowInfo.x), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603));
+	float d1 = dot(texture2D(u_shadow, sc.xy + vec2(0.5, -0.5) * u_shadowInfo.x), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603));
+	float d2 = dot(texture2D(u_shadow, sc.xy + vec2(-0.5, 0.5) * u_shadowInfo.x), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603));
+	float d3 = dot(texture2D(u_shadow, sc.xy + vec2(0.5, 0.5) * u_shadowInfo.x), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603));
 	float z = sc.z - u_shadowInfo.y;
-	float sOff = u_shadowInfo.x * 0.9;
-	float lit = step(z, dot(texture2D(u_shadow, sc.xy), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603)));
-	lit = lit + step(z, dot(texture2D(u_shadow, sc.xy + vec2(-sOff, -sOff)), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603)));
-	lit = lit + step(z, dot(texture2D(u_shadow, sc.xy + vec2(0.0, -sOff)), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603)));
-	lit = lit + step(z, dot(texture2D(u_shadow, sc.xy + vec2(sOff, -sOff)), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603)));
-	lit = lit + step(z, dot(texture2D(u_shadow, sc.xy + vec2(-sOff, 0.0)), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603)));
-	lit = lit + step(z, dot(texture2D(u_shadow, sc.xy + vec2(sOff, 0.0)), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603)));
-	lit = lit + step(z, dot(texture2D(u_shadow, sc.xy + vec2(-sOff, sOff)), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603)));
-	lit = lit + step(z, dot(texture2D(u_shadow, sc.xy + vec2(0.0, sOff)), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603)));
-	lit = lit + step(z, dot(texture2D(u_shadow, sc.xy + vec2(sOff, sOff)), vec4(1.0, 0.003921569, 0.0000153787, 0.0000000603)));
-	lit = lit * 0.1111111;
+	float lit = (step(z, d0) + step(z, d1) + step(z, d2) + step(z, d3)) * 0.25;
 	float inside = step(0.0, sc.x) * step(sc.x, 1.0) * step(0.0, sc.y) * step(sc.y, 1.0);
 	lit = mix(1.0, lit, inside);
 
@@ -54,13 +48,6 @@ void main()
 	vec3 c = albedo * (amb + u_sunColor.xyz * ndl * lit);
 	c = c + u_sunColor.xyz * spec * lit * ndl;
 	c = c + skyAmb * fres * (0.08 + u_mat.x * 0.35);
-	// reflections: shiny things (floors, metal, glass, water, cars) mirror the sky and the ground around them
-	vec3 rv = n * (2.0 * dot(n, v)) - v;
-	vec3 env = mix(groundAmb * 0.9, u_fog.xyz * 1.15 + vec3(0.05, 0.06, 0.08), clamp(rv.y * 0.6 + 0.5, 0.0, 1.0));
-	float refl = clamp(u_mat.x * (0.10 + 0.75 * fres), 0.0, 0.55);
-	c = mix(c, env * (0.55 + 0.45 * lit) * u_sunColor.w * 1.6, refl);
-	// sun glint on very shiny surfaces
-	c = c + u_sunColor.xyz * pow(max(dot(rv, l), 0.0), 200.0) * u_mat.x * 1.5 * lit;
 	c = c + albedo * u_mat.z * 4.0;
 
 	// soft distance fog (big office hall)

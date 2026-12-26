@@ -227,6 +227,7 @@ private:
 	void Touch( int idx );
 	void Physics( float dt, GameEvents &ev );
 	void Magnet( float dt );
+	void ContainBall();
 	void Clock( float dt, GameEvents &ev );
 	void Events( float dt, GameEvents &ev );
 	void EndMatch( GameEvents &ev );
