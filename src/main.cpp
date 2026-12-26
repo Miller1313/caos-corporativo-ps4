@@ -20,6 +20,7 @@
 #include "menus.h"
 #include "ui.h"
 #include "profile.h"
+#include "playa.h"
 
 static const int SCREEN_W = 1920, SCREEN_H = 1080, SHADOW_SIZE = 2048;
 
@@ -44,7 +45,8 @@ struct DrawItem
 static std::vector<DrawItem> s_static;
 static uint32_t s_maskSport = 0xFFFFFFFFu, s_maskArena = 0xFFFFFFFFu;
 static bool s_roof = false;
-enum { ARENA_OFFICE, ARENA_ROOFTOP, ARENA_SERVERS, ARENA_CAFE, ARENA_PARKING, ARENA_MERIDA, ARENA_PARK, ARENA_BOLERA, ARENA_COUNT };
+enum { ARENA_OFFICE, ARENA_ROOFTOP, ARENA_SERVERS, ARENA_CAFE, ARENA_PARKING, ARENA_MERIDA, ARENA_PARK, ARENA_BOLERA, ARENA_PLAYA, ARENA_COUNT };
+static_assert( ARENA_PLAYA == ARENA_PLAYA_ID, "la playa debe coincidir con game.h" );
 #define SPORT_BIT( s ) ( 1u << ( s ) )
 #define ARENA_BIT( a ) ( 1u << ( a ) )
 
@@ -300,7 +302,7 @@ static void BuildArena()
 			AddStatic( d, Mat( s_tex.balonmano, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
 		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | ( s_tex.balonmano ? 0u : SPORT_BIT( SPORT_HANDBALL ) ) | ( s_tex.quemado ? 0u : SPORT_BIT( SPORT_DODGEBALL ) ) | ( s_tex.carrera ? 0u : SPORT_BIT( SPORT_RACE ) ) |
-		              SPORT_BIT( SPORT_FLAG ) | ( s_tex.bolos ? 0u : SPORT_BIT( SPORT_BOWLING ) ) | ( s_tex.royale ? 0u : SPORT_BIT( SPORT_ROYALE ) );
+		              ( s_tex.bolos ? 0u : SPORT_BIT( SPORT_BOWLING ) ) | ( s_tex.royale ? 0u : SPORT_BIT( SPORT_ROYALE ) );
 		AddStatic( d, Mat( s_tex.carpet, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		s_maskSport = SPORT_BIT( SPORT_HOCKEY );
 		if ( s_tex.iceFromFile )
@@ -363,6 +365,7 @@ static void BuildArena()
 		s_roof = false;
 	}
 	s_maskArena = 0xFFFFFFFFu;
+	s_maskSport = ~SPORT_BIT( SPORT_FLAG );
 	{	// boards around the field (glossy white plastic), open at the goal mouths
 		MeshData d;
 		float bh = 0.45f;
@@ -379,6 +382,7 @@ static void BuildArena()
 		PLACE( stripe, AddBox( FIELD_HALF_X * 2 + 0.32f, 0.06f, 0.14f ), Translate( 0, bh, FIELD_HALF_Z + 0.06f ) );
 		AddStatic( stripe, Mat( s_tex.white, Vec3( 0.1f, 0.35f, 0.85f ), 0.7f, 80 ), true );
 	}
+	s_maskSport = 0xFFFFFFFFu;
 	s_maskSport = SPORT_BIT( SPORT_FOOTBALL ) | SPORT_BIT( SPORT_HOCKEY ) | SPORT_BIT( SPORT_HANDBALL );
 	if ( const Model *goal = GetProp( "porteria" ) )
 	{
@@ -1210,6 +1214,228 @@ static void BuildBolera()
 struct Part { Mesh mesh; Material mat; bool teamTint; int group; int style; };   // style: 1 metal, 2 frame
 static std::vector<Part> s_chairParts;
 // props of the party modes (shown in every arena)
+// object stretched to an exact length (along its X), height and depth: fences and sandbag walls of the beach
+static Mat4 PieceXf( const Model *m, float x, float z, float ang, float len, float height, float depth, float lift = 0 )
+{
+	Vec3 lo = m->bmin, hi = m->bmax;
+	float h = hi.y - lo.y;
+	float ground = ( lo.y < 0 && -lo.y < 0.2f * h ) ? 0.0f : lo.y;
+	Mat4 centre = Translate( -( lo.x + hi.x ) * 0.5f, -ground, -( lo.z + hi.z ) * 0.5f );
+	Mat4 k = Scale( len / fmaxf( hi.x - lo.x, 1e-4f ), height / fmaxf( h, 1e-4f ), depth / fmaxf( hi.z - lo.z, 1e-4f ) );
+	return Mul( Mul( Translate( x, lift, z ), RotY( -ang ) ), Mul( k, centre ) );
+}
+
+// ring on the floor (inner and outer radius), facing up
+static void AddAnnulus( MeshData &d, float r0, float r1, int seg, float y )
+{
+	size_t base = d.v.size();
+	for ( int i = 0; i <= seg; i++ )
+	{
+		float a = i * 6.2831853f / seg, c = cosf( a ), s = sinf( a );
+		Vertex vi = { c * r0, y, s * r0, 0, 1, 0, (float)i / seg, 0 }, vo = { c * r1, y, s * r1, 0, 1, 0, (float)i / seg, 1 };
+		d.v.push_back( vi );
+		d.v.push_back( vo );
+	}
+	for ( int i = 0; i < seg; i++ )
+	{
+		uint16_t k = (uint16_t)( base + i * 2 );
+		uint16_t q[6] = { k, (uint16_t)( k + 1 ), (uint16_t)( k + 2 ), (uint16_t)( k + 1 ), (uint16_t)( k + 3 ), (uint16_t)( k + 2 ) };
+		for ( int j = 0; j < 6; j++ ) d.i.push_back( q[j] );
+	}
+}
+
+static float s_rnd = 1;
+static float Rnd( float a, float b ) { s_rnd = fmodf( s_rnd * 16807.0f, 2147483647.0f ); return a + ( b - a ) * ( s_rnd / 2147483647.0f ); }
+
+// Playa Caribe: arena, mar turquesa y, para Bandera, el mapa grande del plano de Gemini
+static void BuildPlaya()
+{
+	s_maskArena = ARENA_BIT( ARENA_PLAYA );
+	s_maskSport = 0xFFFFFFFFu;
+	GLuint sandTex = s_tex.arena ? s_tex.arena : s_tex.floorTile;
+	Vec3 sandCol = s_tex.arena ? Vec3( 1, 1, 1 ) : Vec3( 0.93f, 0.84f, 0.66f );
+	{	// sand, wet sand along the water and the sea to the north
+		MeshData sand, wet, sea;
+		PLACE( sand, AddPlane( 260, 132, 74, 38 ), Translate( 0, -0.06f, 54.4f ) );
+		PLACE( wet, AddPlane( 260, 1.8f, 74, 0.5f ), Translate( 0, -0.055f, -11.0f ) );
+		PLACE( sea, AddPlane( 260, 124, 40, 19 ), Translate( 0, -0.12f, -73.0f ) );
+		AddStatic( sand, Mat( sandTex, sandCol, 0.05f, 8 ), false );
+		AddStatic( wet, Mat( sandTex, Vec3( sandCol.x * 0.78f, sandCol.y * 0.72f, sandCol.z * 0.62f ), 0.4f, 40 ), false );
+		AddStatic( sea, Mat( s_tex.mar ? s_tex.mar : s_tex.white, s_tex.mar ? Vec3( 0.95f, 1.0f, 1.0f ) : Vec3( 0.2f, 0.7f, 0.75f ), 1.0f, 170, 0.12f ), false );
+		// islands far away
+		MeshData isl, islTrees;
+		for ( int k = 0; k < 4; k++ )
+		{
+			float x = -70 + k * 48.0f, z = -105.0f - ( k % 2 ) * 14.0f, r = 10 + ( k % 3 ) * 5.0f;
+			PLACE( isl, AddSphere( 1.0f, 8, 14 ), Mul( Translate( x, -1.2f, z ), Scale( r, 3.0f + ( k % 2 ) * 2.0f, r * 0.6f ) ) );
+			PLACE( islTrees, AddSphere( 1.0f, 8, 12 ), Mul( Translate( x, 1.0f, z ), Scale( r * 0.7f, 2.6f + ( k % 2 ) * 1.5f, r * 0.4f ) ) );
+		}
+		AddStatic( isl, Mat( sandTex, sandCol * 0.9f, 0.05f, 8 ), false );
+		AddStatic( islTrees, Mat( s_tex.fabric, Vec3( 0.15f, 0.42f, 0.18f ), 0.05f, 8 ), false );
+	}
+
+	// ---- Bandera: the beach map (same pieces the game collides with) ----
+	s_maskSport = SPORT_BIT( SPORT_FLAG );
+	const Model *mFence = GetProp( "cerca_madera" ), *mBags = GetProp( "sacos_arena" ), *mHut = GetProp( "choza" ), *mTower = GetProp( "torre_salvavidas" );
+	const Model *mRock = GetProp( "roca_1" ), *mRockS = GetProp( "roca_2" ), *mBoat = GetProp( "bote" ), *mCrate = GetProp( "caja_madera" );
+	const Model *mBarrel = GetProp( "barril" ), *mPalm = GetProp( "palmera_2" ), *mPalmB = GetProp( "palmera" ), *mDock = GetProp( "muelle" );
+	MeshData fb;   // pieces without a model: simple shapes
+	s_rnd = 7;
+	for ( const PlayaPiece &pc : Playa::Pieces() )
+	{
+		float deg = -pc.ang * 57.29578f;
+		switch ( pc.kind )
+		{
+		case PK_FENCE:
+			if ( mFence ) PlaceProp( mFence, PieceXf( mFence, pc.x, pc.z, pc.ang, pc.len, 1.3f, 0.18f ), true );
+			else PLACE( fb, AddBox( pc.len, 1.1f, 0.12f ), Mul( Translate( pc.x, 0.55f, pc.z ), RotY( -pc.ang ) ) );
+			break;
+		case PK_SANDBAG:
+			if ( mBags ) PlaceProp( mBags, PieceXf( mBags, pc.x, pc.z, pc.ang, pc.len, 0.78f, 0.95f ), true );
+			else PLACE( fb, AddBox( pc.len, 0.7f, 0.9f ), Mul( Translate( pc.x, 0.35f, pc.z ), RotY( -pc.ang ) ) );
+			break;
+		case PK_HUT:
+			if ( mHut ) PlaceProp( mHut, PropXf( mHut, pc.x, pc.z, 0, pc.len, true ), true );
+			else PLACE( fb, AddBox( pc.len, 2.6f, pc.wid ), Translate( pc.x, 1.3f, pc.z ) );
+			break;
+		case PK_TOWER:
+			if ( mTower ) PlaceProp( mTower, PropXf( mTower, pc.x, pc.z, 0, 3.0f, false ), true );
+			else PLACE( fb, AddBox( pc.len, 3.0f, pc.wid ), Translate( pc.x, 1.5f, pc.z ) );
+			break;
+		case PK_ROCK:
+			if ( mRock ) PlaceProp( mRock, PropXf( mRock, pc.x, pc.z, Rnd( 0, 360 ), pc.len * 1.1f, true ), true );
+			break;
+		case PK_ROCK_S:
+			if ( mRockS ) PlaceProp( mRockS, PropXf( mRockS, pc.x, pc.z, Rnd( 0, 360 ), pc.len * 1.15f, true ), true );
+			break;
+		case PK_BOAT:
+			if ( mBoat ) PlaceProp( mBoat, PropXf( mBoat, pc.x, pc.z, deg, pc.len, true ), true );
+			else PLACE( fb, AddBox( pc.len, 0.8f, pc.wid ), Mul( Translate( pc.x, 0.4f, pc.z ), RotY( -pc.ang ) ) );
+			break;
+		case PK_CRATES:
+			if ( mCrate )
+			{
+				// a 2 x 2 pile with one more on top
+				float c = pc.len * 0.47f;
+				for ( int a = -1; a <= 1; a += 2 )
+					for ( int b = -1; b <= 1; b += 2 )
+					{
+						float lx = a * c * 0.52f, lz = b * c * 0.52f, ca = cosf( pc.ang ), sa = sinf( pc.ang );
+						PlaceProp( mCrate, PropXf( mCrate, pc.x + lx * ca - lz * sa, pc.z + lx * sa + lz * ca, deg + Rnd( -8, 8 ), c, false ), true );
+					}
+				PlaceProp( mCrate, PropXf( mCrate, pc.x, pc.z, deg + 30, c * 0.95f, false, c ), true );
+			}
+			break;
+		case PK_BARREL:
+			if ( mBarrel ) PlaceProp( mBarrel, PropXf( mBarrel, pc.x, pc.z, Rnd( 0, 360 ), 0.95f, false ), true );
+			break;
+		case PK_PALM:
+			if ( mPalm ) PlaceProp( mPalm, PropXf( mPalm, pc.x, pc.z, Rnd( 0, 360 ), Rnd( 6.5f, 8.0f ), false ), true );
+			break;
+		case PK_DOCK:
+			if ( mDock )
+			{
+				// the pier reaches the sand; the deck with the hut stands out in the sea
+				const float k = 4.6f;
+				PlaceProp( mDock, Mul( Translate( 0, 0.02f, -9.0f ), Mul( Scale( k, k, k ), Translate( -0.91f, 0, -0.93f ) ) ), true );
+			}
+			else PLACE( fb, AddBox( 2.4f, 0.3f, 9 ), Translate( 0, 0.15f, -14 ) );
+			break;
+		}
+	}
+	FlushProps();
+	if ( !fb.v.empty() ) AddStatic( fb, Mat( s_tex.wood, Vec3( 0.75f, 0.6f, 0.45f ), 0.2f, 20 ), true );
+	{	// the bases: sand painted with the team colour and a bright border; the lagoon
+		for ( int t = 0; t < 2; t++ )
+		{
+			Vec3 b = Game::BaseOf( t );
+			MeshData disc, ring;
+			PLACE( disc, AddCylinder( Playa::BASE_R - 0.4f, 0.01f, 48 ), Translate( b.x, -0.045f, b.z ) );
+			AddAnnulus( ring, Playa::BASE_R - 0.75f, Playa::BASE_R - 0.45f, 64, 0 );
+			ring.Transform( Translate( b.x, -0.03f, b.z ), 0 );
+			Vec3 tc = t ? Vec3( 0.55f, 0.7f, 1.0f ) : Vec3( 1.0f, 0.58f, 0.55f );
+			AddStatic( disc, Mat( s_tex.white, Vec3( sandCol.x * tc.x * 0.92f, sandCol.y * tc.y * 0.84f, sandCol.z * tc.z * 0.7f ), 0.05f, 8 ), false );
+			AddStatic( ring, Mat( s_tex.white, t ? Vec3( 0.15f, 0.4f, 1.0f ) : Vec3( 0.95f, 0.15f, 0.12f ), 0.3f, 20, 0.45f ), false );
+		}
+		MeshData rim, water;
+		PLACE( rim, AddCylinder( 1.0f, 0.02f, 48 ), Mul( Translate( Playa::LAG_X, -0.05f, Playa::LAG_Z ), Scale( Playa::LAG_A + 0.7f, 1, Playa::LAG_B + 0.6f ) ) );
+		PLACE( water, AddCylinder( 1.0f, 0.02f, 48 ), Mul( Translate( Playa::LAG_X, -0.035f, Playa::LAG_Z ), Scale( Playa::LAG_A, 1, Playa::LAG_B ) ) );
+		AddStatic( rim, Mat( sandTex, Vec3( sandCol.x * 0.75f, sandCol.y * 0.68f, sandCol.z * 0.58f ), 0.4f, 40, 0, 4, 4 ), false );
+		AddStatic( water, Mat( s_tex.mar ? s_tex.mar : s_tex.white, s_tex.mar ? Vec3( 0.85f, 1.0f, 1.0f ) : Vec3( 0.3f, 0.75f, 0.8f ), 1.0f, 170, 0.1f, 3, 3 ), false );
+	}
+	{	// the limits: thick vegetation, rocks and palms to the west, east and south
+		const Model *mBush1 = GetProp( "arbusto_1" ), *mBush2 = GetProp( "arbusto_2" ), *mReeds = GetProp( "juncos" ), *mSurf = GetProp( "tabla_surf" );
+		s_rnd = 31;
+		auto band = [&]( float x0, float x1, float z0, float z1, int n )
+		{
+			for ( int k = 0; k < n; k++ )
+			{
+				float x = Rnd( x0, x1 ), z = Rnd( z0, z1 ), r = Rnd( 0, 1 );
+				if ( r < 0.34f && mPalm ) PlaceProp( mPalm, PropXf( mPalm, x, z, Rnd( 0, 360 ), Rnd( 6.0f, 9.0f ), false ), true );
+				else if ( r < 0.46f && mPalmB ) PlaceProp( mPalmB, PropXf( mPalmB, x, z, Rnd( 0, 360 ), Rnd( 7.0f, 9.5f ), false ), true );
+				else if ( r < 0.66f && mBush1 ) PlaceProp( mBush1, PropXf( mBush1, x, z, Rnd( 0, 360 ), Rnd( 1.2f, 2.2f ), false ), true );
+				else if ( r < 0.82f && mBush2 ) PlaceProp( mBush2, PropXf( mBush2, x, z, Rnd( 0, 360 ), Rnd( 1.0f, 1.8f ), false ), true );
+				else if ( r < 0.92f && mReeds ) PlaceProp( mReeds, PropXf( mReeds, x, z, Rnd( 0, 360 ), Rnd( 1.0f, 1.6f ), false ), false );
+				else if ( mRock ) PlaceProp( mRock, PropXf( mRock, x, z, Rnd( 0, 360 ), Rnd( 1.2f, 2.6f ), true ), true );
+			}
+		};
+		band( -35.0f, -29.0f, -9.0f, 22.0f, 34 );
+		band( 29.0f, 35.0f, -9.0f, 22.0f, 34 );
+		band( -29.0f, 29.0f, 17.0f, 23.0f, 46 );
+		band( -42.0f, -35.0f, -6.0f, 28.0f, 12 );
+		band( 35.0f, 42.0f, -6.0f, 28.0f, 12 );
+		band( -40.0f, 40.0f, 23.0f, 32.0f, 26 );
+		if ( mSurf )
+		{
+			PlaceProp( mSurf, PropXf( mSurf, -29.6f, -9.5f, 20, 2.1f, false ), true );
+			PlaceProp( mSurf, PropXf( mSurf, 29.8f, -9.0f, -30, 2.1f, false ), true );
+		}
+		FlushProps();
+		MeshData dunes;
+		for ( int k = 0; k < 14; k++ )
+		{
+			float x = -60 + k * 9.2f, z = 34 + ( k % 3 ) * 6.0f;
+			PLACE( dunes, AddSphere( 1.0f, 8, 14 ), Mul( Translate( x, -1.0f, z ), Scale( 9.0f, 3.2f + ( k % 2 ), 6.0f ) ) );
+		}
+		AddStatic( dunes, Mat( sandTex, sandCol * 0.95f, 0.05f, 8, 0, 6, 6 ), false );
+	}
+
+	// ---- other sports on the beach: the court with palms, umbrellas and loungers around it ----
+	s_maskSport = ~SPORT_BIT( SPORT_FLAG );
+	{
+		const Model *mUmb = GetProp( "sombrilla" ), *mLounge = GetProp( "tumbona" ), *mKiosk = GetProp( "kiosco" ), *mSurf = GetProp( "tabla_surf" );
+		s_rnd = 53;
+		for ( int k = 0; k < 9; k++ )
+		{
+			float x = -20 + k * 5.0f;
+			if ( mPalm ) PlaceProp( mPalm, PropXf( mPalm, x + Rnd( -1, 1 ), 15.5f + Rnd( -1, 1.5f ), Rnd( 0, 360 ), Rnd( 6.5f, 8.5f ), false ), true );
+		}
+		for ( int s = -1; s <= 1; s += 2 )
+			for ( int k = 0; k < 4; k++ )
+				if ( mPalm ) PlaceProp( mPalm, PropXf( mPalm, s * ( 20.5f + Rnd( 0, 2 ) ), -6 + k * 5.0f + Rnd( -1, 1 ), Rnd( 0, 360 ), Rnd( 6.5f, 8.5f ), false ), true );
+		for ( int k = 0; k < 5; k++ )
+		{
+			float x = -14 + k * 7.0f;
+			if ( mUmb ) PlaceProp( mUmb, PropXf( mUmb, x, 12.2f, Rnd( 0, 360 ), 2.4f, false ), true );
+			if ( mLounge )
+			{
+				PlaceProp( mLounge, PropXf( mLounge, x - 0.9f, 13.0f, 90, 1.9f, true ), true );
+				PlaceProp( mLounge, PropXf( mLounge, x + 0.9f, 13.0f, 90, 1.9f, true ), true );
+			}
+		}
+		if ( mHut ) PlaceProp( mHut, PropXf( mHut, -24.0f, 13.5f, 30, 7.0f, true ), true );
+		if ( mKiosk ) PlaceProp( mKiosk, PropXf( mKiosk, 23.5f, 12.5f, -30, 2.4f, true ), true );
+		if ( mTower ) PlaceProp( mTower, PropXf( mTower, -16.0f, -11.0f, 180, 3.0f, false ), true );
+		if ( mBoat ) PlaceProp( mBoat, PropXf( mBoat, 21.0f, -10.5f, 25, 4.0f, true ), true );
+		if ( mDock ) PlaceProp( mDock, Mul( Translate( 7.0f, 0.02f, -10.4f ), Mul( Scale( 4.6f, 4.6f, 4.6f ), Translate( -0.91f, 0, -0.93f ) ) ), true );
+		if ( mSurf ) for ( int k = 0; k < 3; k++ ) PlaceProp( mSurf, PropXf( mSurf, 17.0f + k * 0.8f, 11.5f, 10 + k * 8.0f, 2.1f, false ), true );
+		if ( mRock ) { PlaceProp( mRock, PropXf( mRock, -22, -9.8f, 30, 2.4f, true ), true ); PlaceProp( mRock, PropXf( mRock, 25, -9.5f, 120, 1.8f, true ), true ); }
+		FlushProps();
+	}
+	s_maskSport = 0xFFFFFFFFu;
+	s_maskArena = 0xFFFFFFFFu;
+}
+
 static void BuildModeProps()
 {
 	s_maskArena = 0xFFFFFFFFu;
@@ -1275,6 +1501,8 @@ static void BuildModeProps()
 }
 
 static Mesh s_ballMesh, s_ringMesh, s_puckMesh, s_cubeMesh, s_cartMesh, s_cartBoxes, s_binMesh, s_binBand, s_poleMesh, s_clothMesh, s_zoneMesh;
+// beach traps and effects
+static Mesh s_puffMesh, s_moundMesh, s_bananaMesh, s_glueMesh, s_shardMesh, s_netMesh, s_discMesh, s_foamMesh, s_starMesh;
 static const Vec3 TEAM_COLOR[2] = { Vec3( 0.85f, 0.12f, 0.1f ), Vec3( 0.1f, 0.3f, 0.9f ) };
 
 static void AddPart( const MeshData &d, const Material &m, bool tint, int group )
@@ -1375,6 +1603,54 @@ static void BuildChairAndPlayer()
 	s_poleMesh.Upload( pole );
 	s_clothMesh.Upload( cloth );
 	s_zoneMesh.Upload( zone );
+
+	// beach traps
+	MeshData puff, mound, banana, glue, shard, net, disc, foam, star;
+	puff.AddSphere( 0.5f, 6, 9 );
+	mound.AddSphere( 1.0f, 6, 10 );
+	PLACE( banana, AddSphere( 0.06f, 6, 8 ), Mul( Translate( 0, 0.05f, 0 ), Scale( 1, 0.9f, 1 ) ) );
+	PLACE( banana, AddCylinder( 0.015f, 0.05f, 6 ), Translate( 0, 0.09f, 0 ) );
+	for ( int k = 0; k < 4; k++ )
+		PLACE( banana, AddSphere( 0.05f, 6, 8 ), Mul( RotY( k * 1.5708f + 0.3f ), Mul( Translate( 0.13f, 0.025f, 0 ), Mul( RotZ( -0.25f ), Scale( 2.8f, 0.4f, 1.0f ) ) ) ) );
+	glue.AddCylinder( 1.0f, 0.02f, 28 );
+	for ( int k = 0; k < 7; k++ )
+	{
+		float a = k * 0.9f, r = 0.55f + 0.25f * ( k % 3 );
+		PLACE( glue, AddCylinder( 0.32f + 0.08f * ( k % 2 ), 0.025f, 14 ), Translate( cosf( a ) * r, 0, sinf( a ) * r ) );
+	}
+	for ( int k = 0; k < 5; k++ )
+		PLACE( glue, AddSphere( 0.08f, 6, 8 ), Mul( Translate( cosf( k * 1.3f ) * 0.5f, 0.02f, sinf( k * 1.3f ) * 0.45f ), Scale( 1, 0.5f, 1 ) ) );
+	PLACE( shard, AddBox( 1, 1, 1 ), Translate( 0, 0.5f, 0 ) );
+	{
+		// a fishing net: a dome of thin ropes (radius 1, height 1)
+		auto rope = [&]( Vec3 a, Vec3 b )
+		{
+			Vec3 d = b - a;
+			float l = Len( d );
+			if ( l < 1e-4f ) return;
+			Vec3 m = ( a + b ) * 0.5f;
+			float yaw = atan2f( d.z, d.x ), pitch = asinf( Clampf( d.y / l, -1, 1 ) );
+			PLACE( net, AddBox( l, 0.025f, 0.025f ), Mul( Translate( m ), Mul( RotY( -yaw ), RotZ( pitch ) ) ) );
+		};
+		const int MER = 12, PAR = 5;
+		auto P = [&]( int i, int j ) { float a = i * 6.2831853f / MER, e = j * 1.5708f / PAR; return Vec3( cosf( a ) * cosf( e ), sinf( e ), sinf( a ) * cosf( e ) ); };
+		for ( int i = 0; i < MER; i++ )
+			for ( int j = 0; j < PAR; j++ ) { rope( P( i, j ), P( i, j + 1 ) ); rope( P( i, j ), P( i + 1, j ) ); }
+		for ( int i = 0; i < MER; i++ ) PLACE( net, AddSphere( 0.04f, 4, 6 ), Translate( P( i, 0 ) ) );   // lead weights
+	}
+	disc.AddCylinder( 1.0f, 0.01f, 24 );
+	foam.AddPlane( 260, 0.7f, 60, 1 );
+	PLACE( star, AddBox( 0.16f, 0.16f, 0.04f ), RotZ( 0.785f ) );
+	PLACE( star, AddBox( 0.16f, 0.16f, 0.04f ), Mat4::Identity() );
+	s_puffMesh.Upload( puff );
+	s_moundMesh.Upload( mound );
+	s_bananaMesh.Upload( banana );
+	s_glueMesh.Upload( glue );
+	s_shardMesh.Upload( shard );
+	s_netMesh.Upload( net );
+	s_discMesh.Upload( disc );
+	s_foamMesh.Upload( foam );
+	s_starMesh.Upload( star );
 }
 
 // ---------------------------------------------------------------- drawing
@@ -1388,7 +1664,8 @@ static const ArenaLook ARENA_LOOK[ARENA_COUNT] = {
 	{ Vec3( 0.1f, 1.0f, 0.2f ), Vec3( 1.05f, 1.1f, 1.2f ), Vec3( 0.12f, 0.13f, 0.15f ), Vec3( 0.14f, 0.15f, 0.17f ), 0.42f, 14.0f },
 	{ Vec3( 0.55f, 0.85f, -0.4f ), Vec3( 1.6f, 1.5f, 1.32f ), Vec3( 0.52f, 0.72f, 0.95f ), Vec3( 0.62f, 0.76f, 0.92f ), 0.55f, 40.0f },
 	{ Vec3( -0.45f, 0.9f, 0.3f ), Vec3( 1.55f, 1.48f, 1.25f ), Vec3( 0.55f, 0.74f, 0.92f ), Vec3( 0.6f, 0.72f, 0.75f ), 0.55f, 38.0f },
-	{ Vec3( 0.2f, 1.0f, 0.3f ), Vec3( 1.1f, 1.0f, 1.2f ), Vec3( 0.05f, 0.03f, 0.1f ), Vec3( 0.08f, 0.04f, 0.14f ), 0.42f, 16.0f } };
+	{ Vec3( 0.2f, 1.0f, 0.3f ), Vec3( 1.1f, 1.0f, 1.2f ), Vec3( 0.05f, 0.03f, 0.1f ), Vec3( 0.08f, 0.04f, 0.14f ), 0.42f, 16.0f },
+	{ Vec3( 0.45f, 1.0f, 0.32f ), Vec3( 1.62f, 1.52f, 1.36f ), Vec3( 0.52f, 0.78f, 0.98f ), Vec3( 0.66f, 0.84f, 0.96f ), 0.6f, 48.0f } };
 static Mat4 s_lightVP, s_viewProj;
 static Vec3 s_camPos;
 
@@ -1559,6 +1836,8 @@ static void DrawPlayers( const Game &g, bool shadowPass )
 		const Player &pl = g.p[i];
 		if ( !pl.active ) continue;
 		Mat4 tilt = FallTilt( pl );
+		if ( pl.blastT > 0 ) tilt = RotAxis( Vec3( 1, 0, 0.4f ), ( 1.3f - pl.blastT ) * 9.0f );
+		else if ( pl.airT > 0 ) tilt = RotX( sinf( ( 1.0f - pl.airT ) * 3.14159f ) * 1.1f );
 		Mat4 m = Mul( PlayerModel( pl ), tilt );
 		bool hasModel = s_look[i].character >= 0;
 		bool mineStyle = i == g.human || ( g.human < 0 && false );
@@ -1595,7 +1874,7 @@ static bool Visible( const DrawItem &it, const Game &g )
 }
 
 // a downloaded object turned into ready meshes, to draw it moving (balls)
-struct PropMeshes { std::vector<Mesh> mesh; std::vector<Material> mat; Vec3 centre; float k = 1; bool tried = false, ok = false; };
+struct PropMeshes { std::vector<Mesh> mesh; std::vector<Material> mat; Vec3 centre, size; float k = 1; bool tried = false, ok = false; };
 static const PropMeshes *BallModelMeshes( const char *name )
 {
 	static std::vector<std::pair<std::string, PropMeshes *>> all;
@@ -1610,6 +1889,7 @@ static const PropMeshes *BallModelMeshes( const char *name )
 		if ( m )
 		{
 			cache.centre = ( m->bmin + m->bmax ) * 0.5f;
+			cache.size = m->bmax - m->bmin;
 			float d = fmaxf( m->bmax.x - m->bmin.x, fmaxf( m->bmax.y - m->bmin.y, m->bmax.z - m->bmin.z ) );
 			cache.k = 0.66f / fmaxf( d, 1e-5f );
 			for ( const ModelPart &part : m->parts )
@@ -1693,6 +1973,173 @@ static void DrawModeProps( const Game &g, float time )
 	}
 }
 
+// ---------------------------------------------------------------- beach: traps, chests and what they do
+struct View { int x, w; Mat4 vp; Vec3 cam; int team; };
+static View s_views[2];
+static int s_viewCount = 1;
+static int s_viewTeam = -1;          // whose hidden traps can be seen in the view being drawn
+struct Boom { Vec3 at; float t = 99; };
+static Boom s_booms[8];
+
+// a downloaded object of the given largest size, centred at 'at' (or standing on the floor)
+static bool DrawPropAt( const char *name, const Mat4 &at, float size, bool ground )
+{
+	const PropMeshes *pm = BallModelMeshes( name );
+	if ( !pm ) return false;
+	float md = fmaxf( pm->size.x, fmaxf( pm->size.y, pm->size.z ) );
+	float kk = size / fmaxf( md, 1e-5f );
+	Mat4 m = Mul( at, Mul( Translate( 0, ground ? pm->size.y * 0.5f * kk : 0, 0 ), Mul( Scale( kk, kk, kk ), Translate( pm->centre * -1.0f ) ) ) );
+	const Vec3 one( 1, 1, 1 );
+	for ( size_t q = 0; q < pm->mesh.size(); q++ ) DrawLit( pm->mesh[q], m, pm->mat[q], one );
+	return true;
+}
+
+// a downloaded object stretched to exact sizes, standing on the floor
+static bool DrawPropStretched( const char *name, const Mat4 &at, Vec3 dims )
+{
+	const PropMeshes *pm = BallModelMeshes( name );
+	if ( !pm ) return false;
+	Mat4 k = Scale( dims.x / fmaxf( pm->size.x, 1e-5f ), dims.y / fmaxf( pm->size.y, 1e-5f ), dims.z / fmaxf( pm->size.z, 1e-5f ) );
+	Mat4 m = Mul( at, Mul( Translate( 0, dims.y * 0.5f, 0 ), Mul( k, Translate( pm->centre * -1.0f ) ) ) );
+	const Vec3 one( 1, 1, 1 );
+	for ( size_t q = 0; q < pm->mesh.size(); q++ ) DrawLit( pm->mesh[q], m, pm->mat[q], one );
+	return true;
+}
+
+static void DrawTraps( const Game &g, float time )
+{
+	if ( !g.BigMap() ) return;
+	const Vec3 one( 1, 1, 1 );
+	Material sandM = Mat( s_tex.arena ? s_tex.arena : s_tex.white, s_tex.arena ? Vec3( 0.88f, 0.82f, 0.72f ) : Vec3( 0.85f, 0.75f, 0.55f ), 0.05f, 8 );
+	Material glueM = Mat( s_tex.white, Vec3( 0.85f, 0.62f, 0.08f ), 1.0f, 180, 0.18f );
+	Material ropeM = Mat( s_tex.fabric, Vec3( 0.85f, 0.78f, 0.6f ), 0.1f, 10 );
+	// chests that are ready: floating, turning, with a golden ring
+	for ( int k = 0; k < Playa::CHESTS; k++ )
+	{
+		const Chest &c = g.chests[k];
+		if ( !c.ready ) continue;
+		float bob = 0.12f + 0.08f * sinf( time * 2.4f + k );
+		Mat4 at = Mul( Translate( c.pos.x, bob, c.pos.z ), RotY( time * 0.9f + k ) );
+		if ( !DrawPropAt( "cofre", at, 0.95f, true ) )
+			DrawLit( s_cubeMesh, Mul( at, Mul( Translate( 0, 0.3f, 0 ), Scale( 0.8f, 0.55f, 0.5f ) ) ), Mat( s_tex.wood, Vec3( 0.8f, 0.55f, 0.25f ), 0.4f, 30 ), one );
+		float pulse = 0.6f + 0.4f * sinf( time * 5 + k );
+		DrawLit( s_ringMesh, Mul( Translate( c.pos.x, 0.02f, c.pos.z ), Scale( 1.05f, 1, 1.05f ) ), Mat( s_tex.white, Vec3( 1.0f, 0.8f, 0.2f ), 0, 4, 0.6f + pulse * 0.6f ), one );
+	}
+	for ( const TrapObj &o : g.traps )
+	{
+		if ( !o.active ) continue;
+		bool mine = s_viewTeam < 0 || s_viewTeam == o.team;
+		Mat4 at = Mul( Translate( o.pos.x, 0, o.pos.z ), RotY( -o.heading ) );
+		switch ( o.type )
+		{
+		case TR_MINA:
+		case TR_RESORTE:
+			if ( mine )
+			{
+				if ( o.type == TR_MINA )
+				{
+					if ( !DrawPropAt( "mina", at, 0.5f, true ) ) DrawLit( s_discMesh, Mul( at, Scale( 0.22f, 6, 0.22f ) ), Mat( s_tex.metal, Vec3( 0.25f, 0.27f, 0.22f ), 0.7f, 60 ), one );
+					bool on = fmodf( time + fabsf( o.pos.x ), 0.8f ) < 0.25f;
+					DrawLit( s_cubeMesh, Mul( Translate( o.pos.x, 0.2f, o.pos.z ), Scale( 0.06f, 0.06f, 0.06f ) ), Mat( s_tex.white, on ? Vec3( 1, 0.1f, 0.05f ) : Vec3( 0.3f, 0.05f, 0.05f ), 0, 4, on ? 2.0f : 0.1f ), one );
+				}
+				else if ( !DrawPropAt( "resorte", at, 0.6f, true ) ) DrawLit( s_discMesh, Mul( at, Scale( 0.28f, 25, 0.28f ) ), Mat( s_tex.metal, Vec3( 0.75f, 0.75f, 0.8f ), 0.9f, 120 ), one );
+				// a ring in the owner's colour, so the team knows where its traps are
+				DrawLit( s_ringMesh, Mul( Translate( o.pos.x, 0.015f, o.pos.z ), Scale( 0.55f, 1, 0.55f ) ), Mat( s_tex.white, TEAM_COLOR[o.team], 0, 4, 0.6f ), one );
+			}
+			else DrawLit( s_moundMesh, Mul( Translate( o.pos.x, -0.02f, o.pos.z ), Scale( 0.38f, 0.07f, 0.38f ) ), sandM, one );   // the rivals only see a little sand mound
+			break;
+		case TR_BANANA:
+			DrawLit( s_bananaMesh, Mul( at, Scale( 1.4f, 1.4f, 1.4f ) ), Mat( s_tex.white, Vec3( 0.98f, 0.82f, 0.18f ), 0.35f, 40, 0.08f ), one );
+			break;
+		case TR_PEGAMENTO:
+		{
+			float grow = Clampf( o.t / 0.4f, 0.2f, 1 ) * ( o.t > o.life - 1 ? Clampf( o.life - o.t, 0.05f, 1 ) : 1 );
+			DrawLit( s_glueMesh, Mul( Translate( o.pos.x, 0.012f, o.pos.z ), Mul( RotY( o.heading ), Scale( 1.55f * grow, 1, 1.55f * grow ) ) ), glueM, one );
+			break;
+		}
+		case TR_FLECHA:
+		{
+			const PropMeshes *pm = BallModelMeshes( "flecha" );
+			Mat4 fm = Mul( Translate( o.pos ), RotY( -o.heading ) );
+			if ( pm )
+			{
+				float md = fmaxf( pm->size.x, fmaxf( pm->size.y, pm->size.z ) ), kk = 1.1f / fmaxf( md, 1e-5f );
+				Mat4 m = Mul( fm, Mul( RotZ( -1.5708f ), Mul( Scale( kk, kk, kk ), Translate( pm->centre * -1.0f ) ) ) );
+				for ( size_t q = 0; q < pm->mesh.size(); q++ ) DrawLit( pm->mesh[q], m, pm->mat[q], one );
+			}
+			else DrawLit( s_cubeMesh, Mul( fm, Scale( 1.0f, 0.04f, 0.04f ) ), Mat( s_tex.wood, Vec3( 0.6f, 0.4f, 0.2f ), 0.3f, 20 ), one );
+			DrawLit( s_cubeMesh, Mul( fm, Mul( Translate( 0.55f, 0, 0 ), Mul( RotX( time * 20 ), Scale( 0.13f, 0.13f, 0.13f ) ) ) ), Mat( s_tex.white, Vec3( 0.5f, 0.85f, 1.0f ), 0, 4, 1.6f ), one );   // icy tip
+			break;
+		}
+		case TR_RED:
+		{
+			float open = Clampf( o.t / 0.25f, 0.3f, 1 );
+			Mat4 m = Mul( Translate( o.pos ), Mul( RotY( -o.heading ), Mul( RotZ( -1.3f ), Mul( RotY( time * 8 ), Scale( 0.9f * open, 0.45f, 0.9f * open ) ) ) ) );
+			DrawLit( s_netMesh, m, ropeM, one );
+			break;
+		}
+		case TR_BARRICADA:
+		{
+			float y = o.t < 0.3f ? 3.0f * ( 1 - o.t / 0.3f ) * ( 1 - o.t / 0.3f ) : 0;
+			if ( o.t > o.life - 0.6f ) y = -( o.t - ( o.life - 0.6f ) ) * 2.0f;   // sinks into the sand at the end
+			Mat4 bm = Mul( Translate( o.pos.x, y, o.pos.z ), RotY( -o.heading ) );
+			if ( !DrawPropStretched( "sacos_arena", bm, Vec3( 2.9f, 1.15f, 0.9f ) ) )
+				DrawLit( s_cubeMesh, Mul( bm, Mul( Translate( 0, 0.55f, 0 ), Scale( 2.9f, 1.1f, 0.9f ) ) ), Mat( s_tex.fabric, Vec3( 0.75f, 0.65f, 0.45f ), 0.1f, 10 ), one );
+			break;
+		}
+		case TR_CANGREJO:
+		{
+			float step = fabsf( sinf( time * 22 + o.pos.x ) );
+			Mat4 cm = Mul( Translate( o.pos.x, 0.03f * step, o.pos.z ), Mul( RotY( -o.heading ), RotZ( 0.08f * sinf( time * 22 ) ) ) );
+			if ( !DrawPropAt( "cangrejo", cm, 0.55f, true ) )
+				DrawLit( s_puffMesh, Mul( cm, Mul( Translate( 0, 0.12f, 0 ), Scale( 0.45f, 0.18f, 0.35f ) ) ), Mat( s_tex.white, Vec3( 0.9f, 0.25f, 0.1f ), 0.5f, 40 ), one );
+			break;
+		}
+		}
+	}
+	// what the traps are doing to the players
+	for ( int i = 0; i < PLAYER_COUNT; i++ )
+	{
+		const Player &pl = g.p[i];
+		if ( !pl.active ) continue;
+		Vec3 b = pl.pos;
+		if ( pl.frozenT > 0 )
+		{
+			// a block of ice: shards around the chair, the rider can still be seen between them
+			float shake = pl.frozenT < 0.7f ? sinf( time * 70 ) * 0.03f : 0;
+			Material ice = Mat( s_tex.hieloTrampa ? s_tex.hieloTrampa : s_tex.white, Vec3( 0.72f, 0.88f, 1.0f ), 1.0f, 180, 0.35f );
+			float grow = Clampf( ( 5.0f - pl.frozenT ) / 0.25f, 0.1f, 1.0f );
+			for ( int k = 0; k < 9; k++ )
+			{
+				float a = k * 0.698f + i, r = 0.62f + 0.06f * ( k % 3 );
+				float h = ( 1.35f + 0.45f * ( ( k * 7 ) % 5 ) / 4.0f ) * grow;
+				Mat4 m = Mul( Translate( b.x + cosf( a ) * r + shake, b.y, b.z + sinf( a ) * r ), Mul( RotY( -a ), Mul( RotZ( -0.12f - 0.05f * ( k % 2 ) ), Scale( 0.16f, h, 0.42f ) ) ) );
+				DrawLit( s_shardMesh, m, ice, one );
+			}
+			DrawLit( s_shardMesh, Mul( Translate( b.x + shake, b.y + 1.55f * grow, b.z ), Mul( RotY( i * 0.7f ), Scale( 0.9f, 0.18f, 0.9f ) ) ), ice, one );
+		}
+		if ( pl.netT > 0 ) DrawLit( s_netMesh, Mul( Translate( b ), Mul( RotY( i + time * 0.5f ), Scale( 0.85f, 1.65f, 0.85f ) ) ), ropeM, one );
+		if ( pl.spinT > 0 )
+			for ( int k = 0; k < 3; k++ )
+			{
+				float a = time * 6 + k * 2.094f;
+				DrawLit( s_starMesh, Mul( Translate( b.x + cosf( a ) * 0.35f, b.y + 1.95f, b.z + sinf( a ) * 0.35f ), RotY( a * 2 ) ), Mat( s_tex.white, Vec3( 1, 0.9f, 0.2f ), 0, 4, 1.4f ), one );
+			}
+		if ( pl.slowT > 0 ) DrawLit( s_glueMesh, Mul( Translate( b.x, 0.014f, b.z ), Scale( 0.45f, 1, 0.45f ) ), glueM, one );
+	}
+	// explosions: the shock wave and the burnt mark they leave
+	for ( const Boom &bm : s_booms )
+	{
+		if ( bm.t > 8 ) continue;
+		DrawLit( s_discMesh, Mul( Translate( bm.at.x, 0.012f, bm.at.z ), Scale( 1.5f, 1, 1.5f ) ), Mat( s_tex.white, Vec3( 0.13f, 0.11f, 0.09f ), 0, 4 ), one );
+		if ( bm.t < 0.45f )
+		{
+			float r = 1 + bm.t * 26;
+			DrawLit( s_ringMesh, Mul( Translate( bm.at.x, 0.05f, bm.at.z ), Scale( r, 3, r ) ), Mat( s_tex.white, Vec3( 1.0f, 0.75f, 0.4f ), 0, 4, 2.2f * ( 1 - bm.t / 0.45f ) ), one );
+		}
+	}
+}
+
 static void RenderScene( const Game &g, float time )
 {
 	UpdateCharacters( g, time );
@@ -1700,9 +2147,11 @@ static void RenderScene( const Game &g, float time )
 	const ArenaLook &look = ARENA_LOOK[arena];
 	s_sunDir = Norm( look.sunDir );
 
-	// shadow map from the sun
-	Vec3 sunPos = s_sunDir * 60.0f;
-	s_lightVP = Mul( Ortho( -34, 34, -26, 26, 5, 130 ), LookAt( sunPos, Vec3( 0, 0, 0 ), Vec3( 0, 0, -1 ) ) );
+	// shadow map from the sun (the beach map of Bandera is bigger)
+	Vec3 sc = g.BigMap() ? Vec3( 0, 0, 2 ) : Vec3();
+	Vec3 sunPos = sc + s_sunDir * 60.0f;
+	Mat4 ortho = g.BigMap() ? Ortho( -42, 42, -30, 30, 5, 140 ) : Ortho( -34, 34, -26, 26, 5, 130 );
+	s_lightVP = Mul( ortho, LookAt( sunPos, sc, Vec3( 0, 0, -1 ) ) );
 	glBindFramebuffer( GL_FRAMEBUFFER, s_shadowFbo );
 	glViewport( 0, 0, SHADOW_SIZE, SHADOW_SIZE );
 	glClearColor( 1, 1, 1, 1 );
@@ -1711,6 +2160,7 @@ static void RenderScene( const Game &g, float time )
 	glDisable( GL_CULL_FACE );
 	glDisable( GL_BLEND );
 	glUseProgram( s_shadowProg.prog );
+	s_camPos = s_views[0].cam;
 	for ( const DrawItem &it : s_static )
 		if ( it.castShadow && Visible( it, g ) ) DrawShadow( it.mesh, Mat4::Identity() );
 	DrawPlayers( g, true );
@@ -1723,11 +2173,15 @@ static void RenderScene( const Game &g, float time )
 		for ( int t = 0; t < 2; t++ )
 			for ( int k = 0; k < PINS; k++ ) DrawShadow( s_binMesh, PinModel( g.pins[t][k] ) );
 	if ( g.cfg.sport == SPORT_FLAG )
+	{
 		for ( int t = 0; t < 2; t++ ) DrawShadow( s_clothMesh, FlagModel( g, t, time ) );
+		for ( const TrapObj &o : g.traps )
+			if ( o.active && o.type == TR_BARRICADA ) DrawShadow( s_cubeMesh, Mul( Translate( o.pos.x, 0.55f, o.pos.z ), Mul( RotY( -o.heading ), Scale( 2.8f, 1.1f, 0.8f ) ) ) );
+	}
 	Mat4 cartM = Mul( Translate( g.cart.pos ), RotY( -atan2f( g.cart.vel.z, g.cart.vel.x ) ) );
 	if ( g.cart.active ) { DrawShadow( s_cartMesh, cartM ); DrawShadow( s_cartBoxes, cartM ); }
 
-	// main view
+	// main view: the whole screen, or two halves side by side (split screen)
 	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
 	glViewport( 0, 0, SCREEN_W, SCREEN_H );
 	bool dark = g.event == EV_BLACKOUT;
@@ -1740,7 +2194,6 @@ static void RenderScene( const Game &g, float time )
 	glUniform4f( s_scene.uSunColor, look.sunColor.x * sun, look.sunColor.y * sun, look.sunColor.z * sun, dark ? look.ambient * 0.33f : look.ambient );
 	Vec3 fog = dark ? look.fog * 0.15f : look.fog;
 	glUniform4f( s_scene.uFog, fog.x, fog.y, fog.z, look.fogStart );
-	glUniform4f( s_scene.uCamPos, s_camPos.x, s_camPos.y, s_camPos.z, 0 );
 	glUniform4f( s_scene.uShadowInfo, 2.0f / SHADOW_SIZE, 0.0007f, 0, 0 );
 	glUniform1i( s_scene.uTex, 0 );
 	glUniform1i( s_scene.uShadow, 1 );
@@ -1748,46 +2201,77 @@ static void RenderScene( const Game &g, float time )
 	glBindTexture( GL_TEXTURE_2D, s_shadowTex );
 
 	const Vec3 one( 1, 1, 1 );
-	for ( const DrawItem &it : s_static )
-		if ( Visible( it, g ) ) DrawLit( it.mesh, Mat4::Identity(), it.mat, one );
-	DrawPlayers( g, false );
-	DrawModeProps( g, time );
-	if ( puck ) DrawLit( s_puckMesh, ballM, Mat( s_tex.white, Vec3( 0.04f, 0.04f, 0.05f ), 0.8f, 90 ), one );
-	else if ( !noBall )
+	for ( int v = 0; v < s_viewCount; v++ )
 	{
-		GLuint bt = g.cfg.sport == SPORT_BASKETBALL ? s_tex.ballBasket : g.cfg.sport == SPORT_VOLLEYBALL ? s_tex.ballVolley
-				  : g.cfg.sport == SPORT_HANDBALL ? s_tex.ballHand : s_tex.ball;
-		const PropMeshes *bm = g.cfg.sport == SPORT_VOLLEYBALL ? BallModelMeshes( "balon_voleibol" ) : g.cfg.sport == SPORT_BOWLING ? BallModelMeshes( "bola_bolos" ) : nullptr;
-		if ( bm )
-		{
-			// the downloaded ball, scaled to the size of the ball of the game (ballM already holds that size for r = 0.33)
-			Mat4 m = Mul( ballM, Mul( Scale( bm->k, bm->k, bm->k ), Translate( bm->centre * -1.0f ) ) );
-			for ( size_t p = 0; p < bm->mesh.size(); p++ ) DrawLit( bm->mesh[p], m, bm->mat[p], one );
-		}
-		else DrawLit( s_ballMesh, ballM, Mat( bt, one, 0.6f, 70 ), one );
-	}
-	if ( g.cart.active )
-	{
-		DrawLit( s_cartMesh, cartM, Mat( s_tex.metal, Vec3( 0.75f, 0.76f, 0.8f ), 0.9f, 110 ), one );
-		DrawLit( s_cartBoxes, cartM, Mat( s_tex.white, Vec3( 0.85f, 0.7f, 0.45f ), 0.15f, 15 ), one );
-	}
+		const View &vw = s_views[v];
+		s_viewProj = vw.vp;
+		s_camPos = vw.cam;
+		s_viewTeam = vw.team;
+		glViewport( vw.x, 0, vw.w, SCREEN_H );
+		if ( s_viewCount > 1 ) { glEnable( GL_SCISSOR_TEST ); glScissor( vw.x, 0, vw.w, SCREEN_H ); }
+		glUniform4f( s_scene.uCamPos, s_camPos.x, s_camPos.y, s_camPos.z, 0 );
+		glActiveTexture( GL_TEXTURE1 );
+		glBindTexture( GL_TEXTURE_2D, s_shadowTex );
 
-	// marker under the chair you control
-	if ( g.human >= 0 )
-	{
-		const Player &me = g.p[g.human];
-		float pulse = 0.6f + 0.4f * sinf( time * 6.0f );
-		Vec3 ringCol = LerpV( Vec3( 1.0f, 0.9f, 0.2f ), Vec3( 1.0f, 0.35f, 0.05f ), g.charge );
-		DrawLit( s_ringMesh, Mul( Translate( me.pos.x, 0.02f, me.pos.z ), Scale( 1 + g.charge * 0.4f, 1, 1 + g.charge * 0.4f ) ),
-				 Mat( s_tex.white, ringCol, 0, 4, 0.5f + pulse * 0.5f ), one );
+		for ( const DrawItem &it : s_static )
+			if ( Visible( it, g ) ) DrawLit( it.mesh, Mat4::Identity(), it.mat, one );
+		if ( arena == ARENA_PLAYA )
+		{
+			// waves coming and going on the sand
+			float w = sinf( time * 0.7f );
+			DrawLit( s_foamMesh, Translate( 0, -0.05f, -11.25f + 0.35f * w ), Mat( s_tex.white, Vec3( 0.95f, 0.98f, 1.0f ), 0.6f, 60, 0.35f ), one );
+			DrawLit( s_foamMesh, Mul( Translate( 0, -0.08f, -12.6f + 0.5f * sinf( time * 0.7f + 1.7f ) ), Scale( 1, 1, 1.6f ) ), Mat( s_tex.white, Vec3( 0.85f, 0.95f, 1.0f ), 0.6f, 60, 0.25f ), one );
+		}
+		DrawPlayers( g, false );
+		DrawModeProps( g, time );
+		DrawTraps( g, time );
+		if ( puck ) DrawLit( s_puckMesh, ballM, Mat( s_tex.white, Vec3( 0.04f, 0.04f, 0.05f ), 0.8f, 90 ), one );
+		else if ( !noBall )
+		{
+			GLuint bt = g.cfg.sport == SPORT_BASKETBALL ? s_tex.ballBasket : g.cfg.sport == SPORT_VOLLEYBALL ? s_tex.ballVolley
+					  : g.cfg.sport == SPORT_HANDBALL ? s_tex.ballHand : s_tex.ball;
+			const PropMeshes *bm = g.cfg.sport == SPORT_VOLLEYBALL ? BallModelMeshes( "balon_voleibol" ) : g.cfg.sport == SPORT_BOWLING ? BallModelMeshes( "bola_bolos" ) : nullptr;
+			if ( bm )
+			{
+				// the downloaded ball, scaled to the size of the ball of the game (ballM already holds that size for r = 0.33)
+				Mat4 m = Mul( ballM, Mul( Scale( bm->k, bm->k, bm->k ), Translate( bm->centre * -1.0f ) ) );
+				for ( size_t p = 0; p < bm->mesh.size(); p++ ) DrawLit( bm->mesh[p], m, bm->mat[p], one );
+			}
+			else DrawLit( s_ballMesh, ballM, Mat( bt, one, 0.6f, 70 ), one );
+		}
+		if ( g.cart.active )
+		{
+			DrawLit( s_cartMesh, cartM, Mat( s_tex.metal, Vec3( 0.75f, 0.76f, 0.8f ), 0.9f, 110 ), one );
+			DrawLit( s_cartBoxes, cartM, Mat( s_tex.white, Vec3( 0.85f, 0.7f, 0.45f ), 0.15f, 15 ), one );
+		}
+
+		// marker under the chair of each real player
+		for ( int h = 0; h < 2; h++ )
+		{
+			int who = h == 0 ? g.human : g.human2;
+			if ( who < 0 ) continue;
+			const Player &me = g.p[who];
+			float ch = h == 0 ? g.charge : g.charge2;
+			float pulse = 0.6f + 0.4f * sinf( time * 6.0f );
+			Vec3 ringCol = h == 0 ? LerpV( Vec3( 1.0f, 0.9f, 0.2f ), Vec3( 1.0f, 0.35f, 0.05f ), ch ) : LerpV( Vec3( 0.25f, 0.85f, 1.0f ), Vec3( 0.1f, 0.4f, 1.0f ), ch );
+			DrawLit( s_ringMesh, Mul( Translate( me.pos.x, 0.02f, me.pos.z ), Scale( 1 + ch * 0.4f, 1, 1 + ch * 0.4f ) ), Mat( s_tex.white, ringCol, 0, 4, 0.5f + pulse * 0.5f ), one );
+		}
+		// particles: small glowing chips, or round puffs (smoke, fire)
+		for ( const Particle &q : g_fx.parts )
+		{
+			float s = q.size * Clampf( q.life / ( q.maxLife * 0.3f ), 0, 1 );
+			if ( q.puff )
+			{
+				float grow = q.size * ( 0.6f + 0.8f * ( 1.0f - q.life / q.maxLife ) );
+				DrawLit( s_puffMesh, Mul( Translate( q.pos ), Scale( grow, grow, grow ) ), Mat( s_tex.white, q.color, 0.0f, 4, q.glow ? 1.4f * Clampf( q.life / q.maxLife * 2, 0, 1 ) : 0.0f ), one );
+				continue;
+			}
+			Mat4 m = Mul( Mul( Translate( q.pos ), RotY( q.spin * q.life ) ), Mul( RotX( q.spin * 0.7f * q.life ), Scale( s, s * 0.35f, s ) ) );
+			DrawLit( s_cubeMesh, m, Mat( s_tex.white, q.color, 0.3f, 20, q.glow ? 1.2f : 0.15f ), one );
+		}
 	}
-	// particles (small glowing cubes)
-	for ( const Particle &q : g_fx.parts )
-	{
-		float s = q.size * Clampf( q.life / ( q.maxLife * 0.3f ), 0, 1 );
-		Mat4 m = Mul( Mul( Translate( q.pos ), RotY( q.spin * q.life ) ), Mul( RotX( q.spin * 0.7f * q.life ), Scale( s, s * 0.35f, s ) ) );
-		DrawLit( s_cubeMesh, m, Mat( s_tex.white, q.color, 0.3f, 20, q.glow ? 1.2f : 0.15f ), one );
-	}
+	glDisable( GL_SCISSOR_TEST );
+	glViewport( 0, 0, SCREEN_W, SCREEN_H );
 }
 
 // ---------------------------------------------------------------- 3D previews (shop, main menu)
@@ -2044,10 +2528,23 @@ static void Vibrate( uint8_t big, uint8_t small, int frames )
 	s_vibeFrames = frames;
 }
 
+static int s_vibeFrames2 = 0;
+static void Vibrate2( uint8_t big, uint8_t small, int frames )
+{
+	if ( s_p2.handle < 0 ) return;
+	if ( !g_profile.settings.vibration ) { big = small = 0; }
+	OrbisPadVibeParam v = { big, small };
+	scePadSetVibration( s_p2.handle, &v );
+	s_vibeFrames2 = frames;
+}
+
 // ---------------------------------------------------------------- match flow
 static Game s_game;
 static float s_camYaw = -1.5708f, s_camPitch = 0.55f;
 static Vec3 s_camTarget( 0, 1, 0 );
+static float s_camYaw2 = 1.5708f, s_camPitch2 = 0.55f;   // second camera (split screen in Bandera)
+static Vec3 s_camTarget2( 0, 1, 0 );
+static float s_shake[2] = { 0, 0 };
 
 static void StartDemo()
 {
@@ -2074,8 +2571,14 @@ static void StartMatch( const MatchConfig &c )
 	g_fx.Clear();
 	s_inMatch = true;
 	s_camYaw = c.humanTeam == TEAM_RED ? -1.5708f : 1.5708f;
-	if ( s_game.human2 >= 0 && c.human2Team != c.humanTeam ) s_camYaw = 0;   // rivals: side view, fair for both
+	if ( s_game.human2 >= 0 && c.human2Team != c.humanTeam && !s_game.BigMap() ) s_camYaw = 0;   // rivals: side view, fair for both
 	s_camPitch = 0.55f;
+	s_camYaw2 = c.human2Team == TEAM_RED ? -1.5708f : 1.5708f;
+	s_camPitch2 = 0.55f;
+	if ( s_game.human >= 0 ) s_camTarget = s_game.p[s_game.human].pos;
+	if ( s_game.human2 >= 0 ) s_camTarget2 = s_game.p[s_game.human2].pos;
+	for ( Boom &b : s_booms ) b.t = 99;
+	s_shake[0] = s_shake[1] = 0;
 	LightBar( c.humanTeam );
 	LightBar2( s_game.human2 >= 0 ? c.human2Team : -1 );
 }
@@ -2146,6 +2649,49 @@ static void HandleEvents( const GameEvents &ev, float time )
 	if ( ev.knocked >= 0 && ev.knocked == g.human && s_inMatch ) Vibrate( 255, 255, 25 );
 	if ( ev.steal && ev.stealer == g.human ) g.SetBanner( "¡ROBO!", 0.9f, g.cfg.humanTeam );
 	if ( ev.steal && ev.stealer >= 0 ) s_look[ev.stealer].kickTime = time;
+
+	// beach traps: effects, shaking camera and rumble on the pad of whoever it happened to
+	auto rumble = [&]( int who, uint8_t big, uint8_t small, int frames )
+	{
+		if ( !s_inMatch ) return;
+		if ( who == g.human ) Vibrate( big, small, frames );
+		else if ( who >= 0 && who == g.human2 ) Vibrate2( big, small, frames );
+	};
+	const Vec3 sandC( 0.86f, 0.77f, 0.58f );
+	for ( int k = 0; k < ev.teN; k++ )
+	{
+		const TrapEvent &e = ev.te[k];
+		switch ( e.kind )
+		{
+		case TE_EXPLODE:
+		{
+			g_fx.Explosion( e.at );
+			for ( Boom &b : s_booms ) if ( b.t > 8 ) { b.at = e.at; b.t = 0; break; }
+			for ( int h = 0; h < 2; h++ )
+			{
+				int who = h == 0 ? g.human : g.human2;
+				if ( who < 0 ) continue;
+				float d = Len2D( g.p[who].pos - e.at ), k2 = Clampf( 1.0f - d / 18.0f, 0, 1 );
+				if ( who == e.who ) k2 = 1;
+				s_shake[h] = fmaxf( s_shake[h], k2 );
+				if ( k2 > 0 ) rumble( who, (uint8_t)( 255 * k2 ), (uint8_t)( 255 * k2 ), 10 + (int)( 30 * k2 ) );
+			}
+			break;
+		}
+		case TE_FREEZE: g_fx.IceBurst( e.at ); rumble( e.who, 120, 255, 18 ); break;
+		case TE_SHATTER: g_fx.IceBurst( e.at ); g_fx.IceBurst( e.at ); rumble( e.who, 180, 120, 12 ); break;
+		case TE_PICK: g_fx.Dust( e.at + Vec3( 0, 0.5f, 0 ), Vec3( 1.0f, 0.8f, 0.25f ), 22, 3.0f ); for ( int i = 0; i < 20; i++ ) g_fx.Spark( e.at + Vec3( 0, 0.4f + i * 0.05f, 0 ), Vec3( 1, 0.85f, 0.3f ) ); rumble( e.who, 60, 140, 6 ); break;
+		case TE_SPRING: g_fx.Dust( e.at, sandC, 26, 4.0f ); rumble( e.who, 255, 160, 16 ); break;
+		case TE_NET: g_fx.Dust( e.at + Vec3( 0, 0.8f, 0 ), Vec3( 0.85f, 0.78f, 0.6f ), 12, 2.0f ); rumble( e.who, 140, 200, 14 ); break;
+		case TE_BANANA: g_fx.Dust( e.at, Vec3( 1.0f, 0.85f, 0.25f ), 10, 2.5f ); rumble( e.who, 100, 220, 20 ); break;
+		case TE_GLUE: g_fx.Dust( e.at, Vec3( 0.85f, 0.62f, 0.08f ), 8, 1.5f ); rumble( e.who, 60, 120, 10 ); break;
+		case TE_CRAB: g_fx.Dust( e.at, sandC, 18, 3.0f ); g_fx.Blast( e.at, Vec3( 1.0f, 0.4f, 0.2f ) ); rumble( e.who, 255, 255, 18 ); break;
+		case TE_BARRICADE: g_fx.Dust( e.at, sandC, 30, 3.5f ); rumble( e.who, 120, 80, 8 ); break;
+		case TE_SHOOT: for ( int i = 0; i < 8; i++ ) g_fx.Spark( e.at, Vec3( 0.6f, 0.9f, 1.0f ) ); rumble( e.who, 40, 160, 5 ); break;
+		case TE_PLACE: g_fx.Dust( e.at, sandC, 8, 1.5f ); rumble( e.who, 30, 90, 4 ); break;
+		case TE_LAND: g_fx.Dust( e.at, sandC, e.who >= 0 ? 24 : 6, e.who >= 0 ? 3.5f : 1.5f ); if ( e.who >= 0 ) rumble( e.who, 255, 200, 14 ); break;
+		}
+	}
 }
 
 
@@ -2200,6 +2746,7 @@ int main()
 	BuildMerida();
 	BuildPark();
 	BuildBolera();
+	BuildPlaya();
 	BuildSportProps();
 	BuildModeProps();
 	BuildRooftop();
@@ -2241,6 +2788,14 @@ int main()
 			{
 				s_camYaw = WrapAngle( s_camYaw - ( st.invertX ? -in.rx : in.rx ) * 2.2f * camK * dt );
 				s_camPitch = Clampf( s_camPitch + ( st.invertY ? -in.ry : in.ry ) * 1.2f * camK * dt, 0.25f, 1.1f );
+				bool splitPlay = s_game.BigMap() && s_game.human >= 0 && s_game.human2 >= 0;
+				if ( splitPlay )
+				{
+					// split screen: the second controller turns its own camera
+					s_camYaw2 = WrapAngle( s_camYaw2 - ( st.invertX ? -in2.rx : in2.rx ) * 2.2f * camK * dt );
+					s_camPitch2 = Clampf( s_camPitch2 + ( st.invertY ? -in2.ry : in2.ry ) * 1.2f * camK * dt, 0.25f, 1.1f );
+				}
+				s_game.camYaw2 = splitPlay ? s_camYaw2 : 1e9f;
 				GameEvents ev = s_game.Update( in, dt, s_camYaw, s_game.human2 >= 0 ? &in2 : nullptr );
 				HandleEvents( ev, time );
 				if ( ev.ended ) { FinishMatch(); mode = MODE_RESULTS; Vibrate( 0, 0, 0 ); }
@@ -2262,6 +2817,7 @@ int main()
 			else if ( a == ACT_QUIT_MATCH ) { StartDemo(); mode = MODE_MENU; }
 		}
 		if ( s_vibeFrames > 0 && --s_vibeFrames == 0 ) Vibrate( 0, 0, 0 );
+		if ( s_vibeFrames2 > 0 && --s_vibeFrames2 == 0 ) Vibrate2( 0, 0, 0 );
 
 		// effects
 		if ( mode != MODE_PAUSE )
@@ -2273,17 +2829,67 @@ int main()
 				if ( Len2D( me.vel ) > 3.0f && ( (int)( time * 60 ) % 2 == 0 ) ) g_fx.Trail( g_profile.trail.c_str(), me.pos, time );
 			}
 			if ( s_game.specialFrom >= 0 && s_game.time - s_game.specialAt < 1.5f ) g_fx.Fire( s_game.ball.pos );
+			if ( s_game.BigMap() )
+			{
+				// beach: trails of the flying traps, smoke of whoever a mine blew up, sparkles on the chests
+				int fr = (int)( time * 60 );
+				for ( const TrapObj &o : s_game.traps )
+				{
+					if ( !o.active ) continue;
+					if ( o.type == TR_FLECHA ) { g_fx.Spark( o.pos, Vec3( 0.55f, 0.85f, 1.0f ) ); g_fx.Spark( o.pos - o.vel * 0.01f, Vec3( 0.9f, 0.97f, 1.0f ) ); }
+					if ( o.type == TR_CANGREJO && fr % 5 == 0 ) g_fx.Dust( o.pos, Vec3( 0.86f, 0.77f, 0.58f ), 1, 1.0f );
+					if ( o.type == TR_PEGAMENTO && fr % 40 == 0 ) g_fx.Spark( o.pos + Vec3( 0, 0.05f, 0 ), Vec3( 1.0f, 0.75f, 0.2f ) );
+				}
+				for ( int i = 0; i < PLAYER_COUNT; i++ )
+				{
+					const Player &pl = s_game.p[i];
+					if ( !pl.active ) continue;
+					if ( pl.blastT > 0 && fr % 2 == 0 ) g_fx.Smoke( pl.pos + Vec3( 0, 0.6f, 0 ), 0.5f );
+					if ( pl.frozenT > 0 && fr % 9 == 0 ) g_fx.Spark( pl.pos + Vec3( 0, 0.5f + ( fr % 13 ) * 0.1f, 0 ), Vec3( 0.8f, 0.95f, 1.0f ) );
+					if ( pl.airT > 0 && fr % 3 == 0 ) g_fx.Dust( pl.pos, Vec3( 0.86f, 0.77f, 0.58f ), 1, 0.5f );
+				}
+				for ( int k = 0; k < Playa::CHESTS; k++ )
+					if ( s_game.chests[k].ready && ( fr + k * 7 ) % 14 == 0 )
+						g_fx.Spark( s_game.chests[k].pos + Vec3( ( k % 3 - 1 ) * 0.3f, 0.4f + ( fr % 7 ) * 0.1f, 0.2f ), Vec3( 1.0f, 0.85f, 0.3f ) );
+			}
+			for ( Boom &b : s_booms ) b.t += dt;
+			for ( int h = 0; h < 2; h++ ) s_shake[h] = fmaxf( 0.0f, s_shake[h] - 1.6f * dt );
 		}
 
-		// camera
+		// camera(s): one, or two side by side when two players play Bandera on the beach
+		bool split = mode != MODE_MENU && s_game.BigMap() && s_game.human >= 0 && s_game.human2 >= 0;
+		auto shakeOf = [&]( int h ) { float k = s_shake[h] * s_shake[h] * 0.45f; return Vec3( ( rand() % 200 - 100 ) * 0.01f, ( rand() % 200 - 100 ) * 0.01f, ( rand() % 200 - 100 ) * 0.01f ) * k; };
 		if ( mode == MODE_MENU )
 		{
 			s_camYaw = WrapAngle( s_camYaw + 0.06f * dt );
 			Vec3 want = LerpV( Vec3( 0, 0.9f, 0 ), s_game.ball.pos, 0.3f );
+			if ( s_game.BigMap() ) want = Vec3( 0, 0.9f, 1.5f );
 			want.y = 0.9f;
 			s_camTarget = LerpV( s_camTarget, want, 0.03f );
 			Vec3 off( sinf( s_camYaw ) * 0.9f, 0.42f, cosf( s_camYaw ) * 0.9f );
-			s_camPos = s_camTarget + off * 15.0f;
+			s_camPos = s_camTarget + off * ( s_game.BigMap() ? 24.0f : 15.0f );
+			s_viewProj = Mul( Perspective( 0.95f, (float)SCREEN_W / SCREEN_H, 0.1f, 160.0f ), LookAt( s_camPos, s_camTarget, Vec3( 0, 1, 0 ) ) );
+			s_views[0] = View{ 0, SCREEN_W, s_viewProj, s_camPos, -1 };
+			s_viewCount = 1;
+		}
+		else if ( split )
+		{
+			for ( int h = 0; h < 2; h++ )
+			{
+				int who = h == 0 ? s_game.human : s_game.human2;
+				const Player &pl = s_game.p[who];
+				Vec3 &tg = h == 0 ? s_camTarget : s_camTarget2;
+				Vec3 want( pl.pos.x, 0.9f + pl.pos.y * 0.5f, pl.pos.z );
+				tg = LerpV( tg, want, 0.12f );
+				float yaw = h == 0 ? s_camYaw : s_camYaw2, pitch = h == 0 ? s_camPitch : s_camPitch2;
+				Vec3 off( sinf( yaw ) * cosf( pitch ), sinf( pitch ), cosf( yaw ) * cosf( pitch ) );
+				Vec3 eye = tg + off * 8.5f + shakeOf( h );
+				Mat4 vp = Mul( Perspective( 1.05f, ( SCREEN_W * 0.5f ) / SCREEN_H, 0.1f, 140.0f ), LookAt( eye, tg, Vec3( 0, 1, 0 ) ) );
+				s_views[h] = View{ h * ( SCREEN_W / 2 ), SCREEN_W / 2, vp, eye, pl.team };
+			}
+			s_viewCount = 2;
+			s_viewProj = s_views[0].vp;
+			s_camPos = s_views[0].cam;
 		}
 		else
 		{
@@ -2303,12 +2909,14 @@ int main()
 			want.y = 0.9f;
 			s_camTarget = LerpV( s_camTarget, want, 0.08f );
 			Vec3 off( sinf( s_camYaw ) * cosf( s_camPitch ), sinf( s_camPitch ), cosf( s_camYaw ) * cosf( s_camPitch ) );
-			float camDist = 11.5f;
+			float camDist = s_game.BigMap() ? 9.5f : 11.5f;
 			if ( s_game.human2 >= 0 && s_game.human >= 0 )
 				camDist = Clampf( 11.5f + Len2D( s_game.p[s_game.human].pos - s_game.p[s_game.human2].pos ) * 0.35f, 11.5f, 19.0f );
-			s_camPos = s_camTarget + off * camDist;
+			s_camPos = s_camTarget + off * camDist + shakeOf( 0 );
+			s_viewProj = Mul( Perspective( 0.95f, (float)SCREEN_W / SCREEN_H, 0.1f, 140.0f ), LookAt( s_camPos, s_camTarget, Vec3( 0, 1, 0 ) ) );
+			s_views[0] = View{ 0, SCREEN_W, s_viewProj, s_camPos, s_game.human >= 0 ? s_game.cfg.humanTeam : -1 };
+			s_viewCount = 1;
 		}
-		s_viewProj = Mul( Perspective( 0.95f, (float)SCREEN_W / SCREEN_H, 0.1f, 140.0f ), LookAt( s_camPos, s_camTarget, Vec3( 0, 1, 0 ) ) );
 
 		RenderScene( s_game, time );
 
@@ -2323,7 +2931,7 @@ int main()
 
 		// 2D on top
 		g_ui.Begin();
-		if ( mode == MODE_MATCH || mode == MODE_PAUSE ) g_menu.DrawHud( s_game, s_viewProj, s_names, time );
+		if ( mode == MODE_MATCH || mode == MODE_PAUSE ) g_menu.DrawHud( s_game, s_views[0].vp, s_names, time, s_viewCount > 1 ? &s_views[1].vp : nullptr );
 		if ( mode != MODE_MATCH ) g_menu.Draw( time, mode != MODE_MENU );
 		g_ui.End();
 

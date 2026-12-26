@@ -11,10 +11,10 @@ static Vec3 Rainbow( float t )
 	return Vec3( 0.5f + 0.5f * sinf( t ), 0.5f + 0.5f * sinf( t + 2.094f ), 0.5f + 0.5f * sinf( t + 4.188f ) );
 }
 
-static void Add( Vec3 p, Vec3 v, Vec3 c, float life, float size, float grav, bool glow )
+static void Add( Vec3 p, Vec3 v, Vec3 c, float life, float size, float grav, bool glow, bool puff = false )
 {
-	if ( g_fx.parts.size() > 900 ) return;
-	Particle q = { p, v, c, life, life, size, grav, R( -6, 6 ), glow };
+	if ( g_fx.parts.size() > 1100 ) return;
+	Particle q = { p, v, c, life, life, size, grav, R( -6, 6 ), glow, puff };
 	g_fx.parts.push_back( q );
 }
 
@@ -72,6 +72,62 @@ void Effects::Fire( Vec3 at )
 	for ( int i = 0; i < 3; i++ )
 		Add( at + Vec3( R( -0.15f, 0.15f ), R( -0.15f, 0.15f ), R( -0.15f, 0.15f ) ), Vec3( R( -0.6f, 0.6f ), R( 0.5f, 1.5f ), R( -0.6f, 0.6f ) ),
 			 Vec3( 1.0f, R( 0.25f, 0.6f ), 0.05f ), R( 0.3f, 0.5f ), 0.12f, -1.0f, true );
+}
+
+// a mine: flash, fire ball, black smoke rising, sand thrown everywhere and burning bits
+void Effects::Explosion( Vec3 at )
+{
+	at.y = 0.1f;
+	for ( int i = 0; i < 6; i++ )
+		Add( at + Vec3( R( -0.3f, 0.3f ), R( 0.3f, 0.8f ), R( -0.3f, 0.3f ) ), Vec3( R( -1, 1 ), R( 1, 3 ), R( -1, 1 ) ), Vec3( 1.0f, 0.95f, 0.7f ), 0.18f, 1.6f, 0, true, true );
+	for ( int i = 0; i < 46; i++ )
+	{
+		Vec3 d = Norm( Vec3( R( -1, 1 ), R( 0.2f, 1.2f ), R( -1, 1 ) ) );
+		float hot = R( 0, 1 );
+		Add( at + d * 0.3f, d * R( 3, 8 ), Vec3( 1.0f, 0.35f + 0.5f * hot, 0.05f + 0.2f * hot ), R( 0.35f, 0.7f ), R( 0.35f, 0.75f ), -1.5f, true, true );
+	}
+	for ( int i = 0; i < 34; i++ )
+		Add( at + Vec3( R( -0.8f, 0.8f ), R( 0.3f, 1.2f ), R( -0.8f, 0.8f ) ), Vec3( R( -1.5f, 1.5f ), R( 1.5f, 4.0f ), R( -1.5f, 1.5f ) ),
+			 Vec3( 1, 1, 1 ) * R( 0.08f, 0.22f ), R( 1.8f, 3.2f ), R( 0.6f, 1.1f ), -0.9f, false, true );
+	for ( int i = 0; i < 90; i++ )
+	{
+		float a = R( 0, 6.283f ), up = R( 4, 10 );
+		Add( at, Vec3( cosf( a ) * R( 2, 9 ), up, sinf( a ) * R( 2, 9 ) ), Vec3( 0.86f, 0.76f, 0.56f ) * R( 0.8f, 1.05f ), R( 0.8f, 1.6f ), R( 0.06f, 0.14f ), 14.0f, false );
+	}
+	for ( int i = 0; i < 24; i++ )
+	{
+		float a = R( 0, 6.283f );
+		Add( at + Vec3( 0, 0.4f, 0 ), Vec3( cosf( a ) * R( 4, 10 ), R( 3, 9 ), sinf( a ) * R( 4, 10 ) ), Vec3( 1.0f, R( 0.4f, 0.8f ), 0.1f ), R( 0.6f, 1.2f ), 0.07f, 9.0f, true );
+	}
+}
+
+void Effects::IceBurst( Vec3 at )
+{
+	for ( int i = 0; i < 60; i++ )
+	{
+		Vec3 d = Norm( Vec3( R( -1, 1 ), R( 0.1f, 1.3f ), R( -1, 1 ) ) );
+		Add( at + Vec3( R( -0.4f, 0.4f ), R( 0.3f, 1.6f ), R( -0.4f, 0.4f ) ), d * R( 2, 6 ), Vec3( 0.7f, 0.9f, 1.0f ) * R( 0.85f, 1.1f ), R( 0.6f, 1.2f ), R( 0.08f, 0.22f ), 9.0f, R( 0, 1 ) < 0.3f );
+	}
+}
+
+void Effects::Dust( Vec3 at, Vec3 color, int n, float speed )
+{
+	for ( int i = 0; i < n; i++ )
+	{
+		float a = R( 0, 6.283f );
+		Add( at + Vec3( R( -0.3f, 0.3f ), R( 0.05f, 0.3f ), R( -0.3f, 0.3f ) ), Vec3( cosf( a ) * R( 0.5f, 1 ) * speed, R( 0.5f, 1.5f ) * speed * 0.6f, sinf( a ) * R( 0.5f, 1 ) * speed ),
+			 color * R( 0.85f, 1.1f ), R( 0.5f, 1.1f ), R( 0.12f, 0.3f ), 2.5f, false, true );
+	}
+}
+
+void Effects::Smoke( Vec3 at, float size )
+{
+	Add( at + Vec3( R( -0.1f, 0.1f ), 0, R( -0.1f, 0.1f ) ), Vec3( R( -0.3f, 0.3f ), R( 0.4f, 1.0f ), R( -0.3f, 0.3f ) ), Vec3( 1, 1, 1 ) * R( 0.2f, 0.4f ), R( 0.6f, 1.0f ), size, -0.6f, false, true );
+}
+
+void Effects::Spark( Vec3 at, Vec3 color )
+{
+	Add( at, Vec3( R( -0.4f, 0.4f ), R( -0.2f, 0.4f ), R( -0.4f, 0.4f ) ), color, R( 0.2f, 0.4f ), 0.06f, 0, true );
 }
 
 void Effects::Update( float dt )

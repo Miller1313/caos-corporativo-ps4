@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ui.h"
+#include "playa.h"
 
 Menu g_menu;
 
@@ -669,7 +670,7 @@ void Menu::DrawSetup( float time )
 	static const int TARGETS[SPORT_COUNT] = { 5, 5, 15, 11, 7, 5, 3, 3, 15, 5 };
 	char v[8][96];
 	snprintf( v[0], 96, "%s", sportChoice < 0 ? "Aleatorio" : SPORT_NAMES[sportChoice] );
-	snprintf( v[1], 96, "%s", st.arena < 0 ? "Aleatorio" : ARENA_NAMES[st.arena] );
+	snprintf( v[1], 96, "%s", sportChoice == SPORT_FLAG ? "Playa Caribe (mapa de Bandera)" : st.arena < 0 ? "Aleatorio" : ARENA_NAMES[st.arena] );
 	snprintf( v[2], 96, "%s", RULES_NAMES[st.rules] );
 	snprintf( v[3], 96, "%s", DIFF_NAMES[st.difficulty] );
 	if ( st.rules == RULES_POINTS ) snprintf( v[4], 96, "Hasta %d", TARGETS[sportChoice < 0 ? 0 : sportChoice] ); else snprintf( v[4], 96, "%d minutos", st.minutes );
@@ -977,8 +978,9 @@ static void ControlsList( float x, float y, float rowH, float size )
 		{ BTN_LSTICK, "Mover tu silla" }, { BTN_RSTICK, "Cámara" },
 		{ BTN_SQUARE, "Tirar · lanzar · empujón (mantén: tiro especial)" }, { BTN_CROSS, "Pasar · colocar" },
 		{ BTN_TRIANGLE, "Globo · pase alto" }, { BTN_R2, "Impulso" }, { BTN_L2, "Turbo" }, { BTN_R1, "Imán" },
-		{ BTN_L1, "Caos" }, { BTN_CIRCLE, "Cambiar de jugador" }, { BTN_OPTIONS, "Pausa" } };
-	for ( int i = 0; i < 11; i++ )
+		{ BTN_L1, "Caos" }, { BTN_CIRCLE, "Cambiar de jugador" }, { BTN_OPTIONS, "Pausa" },
+		{ BTN_DPAD, "Bandera: elegir trampa  ·  triángulo: usarla" } };
+	for ( int i = 0; i < 12; i++ )
 	{
 		float yy = y + i * rowH;
 		u.Button( rows[i].b, x + 60, yy, size );
@@ -992,7 +994,7 @@ void Menu::DrawControls()
 	u.Rect( 0, 0, 1920, 1080, Col( 0.015f, 0.02f, 0.04f, 0.88f ) );
 	TopBar( "CONTROLES" );
 	Panel( 460, 170, 1000, 780, 22 );
-	ControlsList( 520, 250, 64, 34 );
+	ControlsList( 520, 240, 58, 34 );
 	static const PadButton pb[1] = { BTN_CIRCLE };
 	static const char *pl[1] = { "Volver" };
 	Footer( pb, pl, 1 );
@@ -1135,8 +1137,298 @@ static bool Project( const Mat4 &vp, const Vec3 &p, float &sx, float &sy )
 	return true;
 }
 
-void Menu::DrawHud( const Game &g, const Mat4 &vp, const char *const *names, float time )
+// ---------------------------------------------------------------- Bandera en la playa: HUD for one or two players
+// little drawings of each trap, centred at (x, y), about 2*r wide
+static void TrapIcon( int type, float x, float y, float r, float a )
 {
+	UI &u = g_ui;
+	Col dark( 0.12f, 0.12f, 0.12f, a );
+	switch ( type )
+	{
+	case TR_MINA:
+		u.Circle( x, y + r * 0.15f, r * 0.75f, Col( 0.3f, 0.33f, 0.26f, a ) );
+		u.Rect( x - r * 0.75f, y + r * 0.1f, r * 1.5f, r * 0.12f, dark );
+		u.Circle( x, y - r * 0.35f, r * 0.2f, Col( 1, 0.15f, 0.1f, a ) );
+		break;
+	case TR_FLECHA:
+		u.Poly( x - r * 0.85f, y + r * 0.55f, x - r * 0.75f, y + r * 0.65f, x + r * 0.45f, y - r * 0.4f, x + r * 0.35f, y - r * 0.5f, Col( 0.75f, 0.55f, 0.3f, a ) );
+		u.Poly( x + r * 0.85f, y - r * 0.85f, x + r * 0.55f, y - r * 0.05f, x + r * 0.15f, y - r * 0.35f, x + r * 0.15f, y - r * 0.35f, Col( 0.5f, 0.9f, 1.0f, a ) );
+		u.Poly( x - r * 0.85f, y + r * 0.55f, x - r * 0.95f, y + r * 0.25f, x - r * 0.65f, y + r * 0.35f, x - r * 0.65f, y + r * 0.35f, Col( 0.9f, 0.9f, 0.9f, a ) );
+		break;
+	case TR_BANANA:
+		u.Circle( x, y, r * 0.22f, Col( 0.98f, 0.82f, 0.2f, a ) );
+		for ( int k = 0; k < 4; k++ )
+		{
+			float an = k * 1.5708f + 0.4f, c = cosf( an ), s = sinf( an );
+			u.Poly( x + c * r * 0.15f - s * r * 0.15f, y + s * r * 0.15f + c * r * 0.15f, x + c * r * 0.85f, y + s * r * 0.85f,
+					x + c * r * 0.15f + s * r * 0.15f, y + s * r * 0.15f - c * r * 0.15f, x, y, Col( 0.98f, 0.82f, 0.2f, a ) );
+		}
+		break;
+	case TR_PEGAMENTO:
+		u.Circle( x - r * 0.25f, y + r * 0.1f, r * 0.5f, Col( 0.85f, 0.6f, 0.08f, a ) );
+		u.Circle( x + r * 0.35f, y + r * 0.2f, r * 0.4f, Col( 0.85f, 0.6f, 0.08f, a ) );
+		u.Circle( x + r * 0.1f, y - r * 0.3f, r * 0.35f, Col( 0.85f, 0.6f, 0.08f, a ) );
+		u.Circle( x - r * 0.3f, y - r * 0.05f, r * 0.14f, Col( 1, 0.95f, 0.7f, a ) );
+		break;
+	case TR_RED:
+		for ( int k = -2; k <= 2; k++ )
+		{
+			u.Rect( x + k * r * 0.35f - 1.5f, y - r * 0.8f, 3, r * 1.6f, Col( 0.85f, 0.78f, 0.6f, a ) );
+			u.Rect( x - r * 0.8f, y + k * r * 0.35f - 1.5f, r * 1.6f, 3, Col( 0.85f, 0.78f, 0.6f, a ) );
+		}
+		break;
+	case TR_RESORTE:
+		for ( int k = 0; k < 4; k++ )
+		{
+			float y0 = y + r * 0.7f - k * r * 0.4f, y1 = y0 - r * 0.2f, y2 = y0 - r * 0.4f;
+			u.Poly( x - r * 0.6f, y0, x + r * 0.6f, y1 - 2, x + r * 0.6f, y1 + 3, x - r * 0.6f, y0 + 5, Col( 0.8f, 0.82f, 0.88f, a ) );
+			u.Poly( x + r * 0.6f, y1, x - r * 0.6f, y2 - 2, x - r * 0.6f, y2 + 3, x + r * 0.6f, y1 + 5, Col( 0.65f, 0.68f, 0.75f, a ) );
+		}
+		break;
+	case TR_BARRICADA:
+		for ( int k = 0; k < 3; k++ ) u.Round( x - r * 0.85f + k * r * 0.58f, y + r * 0.15f, r * 0.55f, r * 0.45f, r * 0.15f, Col( 0.82f, 0.7f, 0.48f, a ) );
+		for ( int k = 0; k < 2; k++ ) u.Round( x - r * 0.56f + k * r * 0.58f, y - r * 0.35f, r * 0.55f, r * 0.45f, r * 0.15f, Col( 0.75f, 0.63f, 0.42f, a ) );
+		break;
+	case TR_CANGREJO:
+		u.Circle( x, y + r * 0.15f, r * 0.5f, Col( 0.92f, 0.3f, 0.12f, a ) );
+		u.Circle( x - r * 0.65f, y - r * 0.35f, r * 0.24f, Col( 0.92f, 0.3f, 0.12f, a ) );
+		u.Circle( x + r * 0.65f, y - r * 0.35f, r * 0.24f, Col( 0.92f, 0.3f, 0.12f, a ) );
+		u.Circle( x - r * 0.18f, y - r * 0.2f, r * 0.09f, Col( 0, 0, 0, a ) );
+		u.Circle( x + r * 0.18f, y - r * 0.2f, r * 0.09f, Col( 0, 0, 0, a ) );
+		break;
+	}
+}
+
+// the beach seen from above: walls, lagoon, bases, chests, flags and chairs
+static void MiniMap( const Game &g, float x0, float y0, float w )
+{
+	UI &u = g_ui;
+	const float k = w / 60.0f, h = 40.0f * k;
+	auto P = [&]( float wx, float wz, float &sx, float &sy ) { sx = x0 + ( wx + 30 ) * k; sy = y0 + ( wz + 20 ) * k; };
+	u.Shadow( x0, y0, w, h, 12, 0.5f );
+	u.Round( x0 - 4, y0 - 4, w + 8, h + 8, 10, Col( 0.03f, 0.04f, 0.07f, 0.85f ) );
+	u.Rect( x0, y0, w, h, Col( 0.86f, 0.77f, 0.58f, 0.92f ) );
+	u.Rect( x0, y0, w, ( 20 + Playa::SHORE_Z ) * k, Col( 0.2f, 0.7f, 0.78f, 0.95f ) );
+	float sx, sy;
+	P( Playa::LAG_X, Playa::LAG_Z, sx, sy );
+	for ( int i = -3; i <= 3; i++ ) u.Circle( sx + i * Playa::LAG_A * k * 0.26f, sy, Playa::LAG_B * k * ( 1.0f - fabsf( (float)i ) * 0.12f ), Col( 0.25f, 0.72f, 0.82f, 0.95f ) );
+	for ( int t = 0; t < 2; t++ )
+	{
+		Vec3 b = Game::BaseOf( t );
+		P( b.x, b.z, sx, sy );
+		u.Circle( sx, sy, Playa::BASE_R * k, ( t ? Col( 0.2f, 0.4f, 1.0f ) : Col( 0.95f, 0.2f, 0.15f ) ).Alpha( 0.35f ) );
+	}
+	for ( const PlayaPiece &pc : Playa::Pieces() )
+	{
+		Col c = pc.kind == PK_PALM ? Col( 0.15f, 0.5f, 0.2f ) : pc.kind == PK_ROCK || pc.kind == PK_ROCK_S ? Col( 0.45f, 0.45f, 0.48f ) : pc.kind == PK_SANDBAG ? Col( 0.6f, 0.5f, 0.32f ) : Col( 0.35f, 0.22f, 0.12f );
+		if ( pc.wid <= 0 ) { P( pc.x, pc.z, sx, sy ); u.Circle( sx, sy, fmaxf( pc.len * 0.5f * k, 1.5f ), c ); continue; }
+		float ca = cosf( pc.ang ), sa = sinf( pc.ang ), hx = pc.len * 0.5f, hz = fmaxf( pc.wid * 0.5f, 0.25f );
+		float px[4], py[4];
+		static const float SX[4] = { -1, 1, 1, -1 }, SZ[4] = { -1, -1, 1, 1 };
+		for ( int q = 0; q < 4; q++ ) P( pc.x + SX[q] * hx * ca - SZ[q] * hz * sa, pc.z + SX[q] * hx * sa + SZ[q] * hz * ca, px[q], py[q] );
+		u.Poly( px[0], py[0], px[1], py[1], px[2], py[2], px[3], py[3], c );
+	}
+	for ( int i = 0; i < Playa::CHESTS; i++ )
+		if ( g.chests[i].ready ) { P( g.chests[i].pos.x, g.chests[i].pos.z, sx, sy ); u.Circle( sx, sy, 4.5f, Col( 1.0f, 0.82f, 0.2f ) ); }
+	for ( int t = 0; t < 2; t++ )
+	{
+		Vec3 f = g.flagCarrier[t] >= 0 ? g.p[g.flagCarrier[t]].pos : g.flagPos[t];
+		P( f.x, f.z, sx, sy );
+		Col tc = t ? Col( 0.25f, 0.5f, 1.0f ) : Col( 1.0f, 0.25f, 0.2f );
+		u.Rect( sx - 1, sy - 13, 2.5f, 14, C::White );
+		u.Poly( sx + 1, sy - 13, sx + 11, sy - 9, sx + 1, sy - 5, sx + 1, sy - 5, tc );
+	}
+	for ( int i = 0; i < PLAYER_COUNT; i++ )
+	{
+		const Player &pl = g.p[i];
+		if ( !pl.active ) continue;
+		P( pl.pos.x, pl.pos.z, sx, sy );
+		bool me = i == g.human, me2 = i == g.human2;
+		if ( me || me2 ) u.Circle( sx, sy, 8, me ? C::Accent : C::Cyan );
+		u.Circle( sx, sy, 5, pl.team ? Col( 0.25f, 0.5f, 1.0f ) : Col( 1.0f, 0.25f, 0.2f ) );
+	}
+}
+
+// one player's corner: trap bar, what happens to them, what to do now
+static void FlagPlayerPanel( const Game &g, int who, int team, float x0, float w, bool compact, const char *tag, const Col &tagCol, float time )
+{
+	UI &u = g_ui;
+	static const Col TC[2] = { Col( 0.9f, 0.16f, 0.13f ), Col( 0.16f, 0.4f, 1.0f ) };
+	const Player &me = g.p[who];
+	float cx = x0 + w / 2;
+	// trap bar
+	float slot = compact ? 78.0f : 96.0f, gap = compact ? 6.0f : 10.0f;
+	float barW = TR_COUNT * slot + ( TR_COUNT - 1 ) * gap;
+	// split screen: J1's bar hugs the left edge, J2's the right one (the map sits in the middle)
+	float bx = compact ? ( x0 < 1 ? 30.0f : 1920.0f - 30.0f - barW ) : cx - barW / 2, by = 1080 - slot - ( compact ? 34 : 40 );
+	u.Shadow( bx - 14, by - 58, barW + 28, slot + 72, 14, 0.45f );
+	u.Round( bx - 14, by - 58, barW + 28, slot + 72, 18, Col( 0.03f, 0.04f, 0.07f, 0.78f ) );
+	u.Text( bx, by - 22, compact ? 22 : 26, tagCol, tag, LEFT, DISPLAY );
+	float tw = u.Width( compact ? 22 : 26, tag, DISPLAY );
+	int sel = me.trapSel;
+	float promptsW = u.Width( 16, "USAR" ) + u.Width( 16, "ELEGIR" ) + 130;
+	float room = bx + barW - promptsW - ( bx + tw + 18 );
+	if ( me.traps[sel] > 0 )
+	{
+		float nameW = u.Text( bx + tw + 18, by - 22, compact ? 20 : 24, C::White, TRAP_NAMES[sel], LEFT, DISPLAY );
+		if ( !compact && u.Width( 16, TRAP_HINTS[sel] ) < room - nameW - 20 ) u.Text( bx + tw + 30 + nameW, by - 22, 16, C::Grey, TRAP_HINTS[sel] );
+	}
+	else
+	{
+		const char *msg = compact ? "Busca un cofre dorado" : "Pasa por un cofre dorado para conseguir trampas";
+		u.Text( bx + tw + 18, by - 22, compact ? 16 : 18, C::Grey, msg );
+	}
+	float px = bx + barW;
+	px -= u.Button( BTN_TRIANGLE, px - 14, by - 30, 24 ) * 0.5f + 14;
+	u.Text( px - 14, by - 22, 16, C::White, "USAR", RIGHT );
+	px -= u.Width( 16, "USAR" ) + 30;
+	u.Button( BTN_DPAD, px - 14, by - 30, 24 );
+	u.Text( px - 34, by - 22, 16, C::White, "ELEGIR", RIGHT );
+	for ( int k = 0; k < TR_COUNT; k++ )
+	{
+		float x = bx + k * ( slot + gap );
+		bool has = me.traps[k] > 0, on = k == sel && has;
+		u.Round( x, by, slot, slot, 14, on ? Col( 0.25f, 0.2f, 0.06f, 0.95f ) : Col( 0.1f, 0.11f, 0.16f, 0.9f ) );
+		if ( on ) u.RoundFrame( x, by, slot, slot, 14, 4, C::Accent.Alpha( 0.75f + 0.25f * sinf( time * 6 ) ) );
+		TrapIcon( k, x + slot / 2, by + slot / 2 - 4, slot * 0.3f, has ? 1.0f : 0.22f );
+		if ( has )
+		{
+			u.Circle( x + slot - 14, by + slot - 14, 13, on ? C::Accent : Col( 0.9f, 0.9f, 0.95f ) );
+			u.Textf( x + slot - 14, by + slot - 8, 16, Col( 0.05f, 0.05f, 0.08f ), CENTER, DISPLAY, "%d", me.traps[k] );
+		}
+	}
+	// stability and the four skills, just above the bar
+	float sy = by - 86;
+	ProgressBar( bx, sy, compact ? 240 : 320, 12, me.stab / MAX_STAB, me.fallen ? C::Circle : C::Green, me.fallen ? Col( 0.6f, 0.1f, 0.1f ) : Col( 0.1f, 0.6f, 0.3f ) );
+	const float cds[4] = { me.boostCd, me.cd[SK_TURBO], me.cd[SK_MAGNET], me.cd[SK_CHAOS] };
+	const PadButton bs[4] = { BTN_R2, BTN_L2, BTN_R1, BTN_L1 };
+	for ( int k = 0; k < 4; k++ )
+	{
+		float x = bx + ( compact ? 280 : 370 ) + k * 58, y = sy + 6;
+		bool ready = cds[k] <= 0;
+		u.Circle( x, y, 22, ready ? C::Accent.Alpha( 0.9f ) : Col( 0.1f, 0.11f, 0.16f, 0.9f ) );
+		if ( ready ) u.Button( bs[k], x, y, 22 ); else u.Textf( x, y + 7, 18, C::White, CENTER, DISPLAY, "%d", (int)ceilf( cds[k] ) );
+	}
+	// what the traps are doing to me
+	char st[96] = "";
+	Col sc = C::Cyan;
+	if ( me.blastT > 0 ) { snprintf( st, sizeof( st ), "¡BOOM! DE VUELTA A LA BASE" ); sc = Col( 1, 0.5f, 0.15f ); }
+	else if ( me.frozenT > 0 ) snprintf( st, sizeof( st ), "¡CONGELADO!  %.1f", me.frozenT );
+	else if ( me.netT > 0 ) { snprintf( st, sizeof( st ), "¡ATRAPADO EN LA RED! SACUDE EL STICK" ); sc = Col( 0.95f, 0.85f, 0.6f ); }
+	else if ( me.airT > 0 ) { snprintf( st, sizeof( st ), "¡VOLANDO!" ); sc = C::Accent; }
+	else if ( me.spinT > 0 ) { snprintf( st, sizeof( st ), "¡RESBALASTE!" ); sc = Col( 1, 0.9f, 0.3f ); }
+	else if ( me.fallen ) { snprintf( st, sizeof( st ), "¡TE TUMBARON!" ); sc = C::Circle; }
+	else if ( me.slowT > 0 ) { snprintf( st, sizeof( st ), "PEGADO: MITAD DE VELOCIDAD" ); sc = Col( 1, 0.7f, 0.2f ); }
+	if ( st[0] ) u.Text( cx, 700, compact ? 40 : 52, sc, st, CENTER, DISPLAY );
+	// what to do now
+	char ob[96] = "";
+	Col oc = C::White;
+	if ( g.flagCarrier[1 - team] == who ) { snprintf( ob, sizeof( ob ), "¡LLEVA LA BANDERA A TU BASE!" ); oc = C::Accent; }
+	else if ( g.flagCarrier[team] >= 0 ) { snprintf( ob, sizeof( ob ), "¡TE ROBARON LA BANDERA! DERRIBA AL LADRÓN" ); oc = C::Circle; }
+	else if ( !g.flagHome[team] ) snprintf( ob, sizeof( ob ), "TU BANDERA ESTÁ EN EL SUELO: TÓCALA" );
+	else snprintf( ob, sizeof( ob ), "ROBA LA BANDERA %s", team ? "ROJA" : "AZUL" );
+	Chip( cx, compact ? 112 : 136, ob, Col( 0.03f, 0.04f, 0.07f, 0.8f ), oc, CENTER, compact ? 15 : 17 );
+	(void)TC;
+}
+
+static void DrawFlagHud( const Game &g, const Mat4 &vp1, const Mat4 *vp2, const char *const *names, float time )
+{
+	UI &u = g_ui;
+	static const Col TC[2] = { Col( 0.9f, 0.16f, 0.13f ), Col( 0.16f, 0.4f, 1.0f ) };
+	static const Col TC2[2] = { Col( 0.6f, 0.06f, 0.06f ), Col( 0.06f, 0.18f, 0.6f ) };
+	bool split = vp2 != nullptr && g.human >= 0 && g.human2 >= 0;
+	int nv = split ? 2 : 1;
+	// name tags in each view
+	if ( g_profile.settings.names )
+		for ( int v = 0; v < nv; v++ )
+		{
+			const Mat4 &vp = v == 0 ? vp1 : *vp2;
+			float vx = split ? v * 960.0f : 0, vw = split ? 960.0f : 1920.0f;
+			for ( int i = 0; i < PLAYER_COUNT; i++ )
+			{
+				const Player &pl = g.p[i];
+				if ( !pl.active ) continue;
+				float sx, sy;
+				if ( !Project( vp, pl.pos + Vec3( 0, 1.95f, 0 ), sx, sy ) ) continue;
+				sx = vx + sx * ( vw / 1920.0f );
+				if ( sx < vx + 30 || sx > vx + vw - 30 || sy < 0 || sy > 1080 ) continue;
+				bool me = i == g.human, me2 = i == g.human2;
+				if ( split && ( ( v == 0 && me ) || ( v == 1 && me2 ) ) ) continue;   // your own chair: the ring under it is enough
+				const char *n = me ? ( g.human2 >= 0 ? "J1" : "TÚ" ) : me2 ? "J2" : names[i];
+				float w = u.Width( 15, n ) + 26;
+				u.Round( sx - w / 2, sy - 26, w, 30, 15, Col( 0.03f, 0.04f, 0.07f, 0.75f ) );
+				u.Round( sx - w / 2, sy - 26, 8, 30, 4, TC[pl.team] );
+				u.Text( sx + 3, sy - 5, 15, me ? C::Accent : me2 ? C::Cyan : C::White, n, CENTER, BODY, false );
+				if ( g.flagCarrier[1 - pl.team] == i ) u.Poly( sx + w / 2 + 4, sy - 26, sx + w / 2 + 24, sy - 18, sx + w / 2 + 4, sy - 10, sx + w / 2 + 4, sy - 10, TC[1 - pl.team] );
+			}
+		}
+	if ( split )
+	{
+		u.Rect( 956, 0, 8, 1080, Col( 0.02f, 0.025f, 0.04f, 1 ) );
+		u.Rect( 959, 0, 2, 1080, Col( 1, 1, 1, 0.12f ) );
+	}
+
+	// scoreboard
+	float cx = 960, top = 18, sw = split ? 250.0f : 330.0f;
+	u.Shadow( cx - sw, top, sw * 2, 66, 16, 0.5f );
+	u.SlantH( cx - sw - 10, top, sw - 100, 66, -18, TC2[0], TC[0] );
+	u.SlantH( cx + 110, top, sw - 100, 66, 18, TC[1], TC2[1] );
+	u.Rect( cx - 110, top, 220, 66, Col( 0.03f, 0.035f, 0.06f, 0.95f ) );
+	if ( !split )
+	{
+		u.Text( cx - 290, top + 46, 28, C::White, "ROJO", LEFT, DISPLAY );
+		u.Text( cx + 290, top + 46, 28, C::White, "AZUL", RIGHT, DISPLAY );
+	}
+	u.Textf( cx - 140, top + 52, 46, C::White, CENTER, DISPLAY, "%d", g.score[0] );
+	u.Textf( cx + 140, top + 52, 46, C::White, CENTER, DISPLAY, "%d", g.score[1] );
+	if ( g.cfg.rules == RULES_POINTS ) u.Textf( cx, top + 48, 32, C::White, CENTER, DISPLAY, "A %d", g.Target() );
+	else if ( g.stage == 2 ) u.Text( cx, top + 48, 28, C::Accent, "ORO", CENTER, DISPLAY );
+	else
+	{
+		int s = (int)ceilf( g.clock );
+		u.Textf( cx, top + 50, 38, g.clock < 10.5f ? C::Circle : C::White, CENTER, DISPLAY, "%d:%02d", s / 60, s % 60 );
+	}
+	if ( g.stage > 0 ) Chip( cx, top + 74, g.StageLabel(), C::Accent, Col( 0.1f, 0.05f, 0 ), CENTER, 15 );
+
+	// countdown and banners
+	if ( g.phase == PH_COUNTDOWN && g.phaseTimer > 0 )
+	{
+		int n = (int)ceilf( g.phaseTimer );
+		float f = g.phaseTimer - floorf( g.phaseTimer );
+		for ( int v = 0; v < nv; v++ )
+		{
+			float x = split ? 480 + v * 960 : 960;
+			if ( g.phaseTimer > 1.0f && n <= 3 ) u.Textf( x, 600, ( 180 + f * 60 ) * ( split ? 0.75f : 1 ), C::White.Alpha( 0.4f + f * 0.6f ), CENTER, DISPLAY, "%d", n );
+			else if ( g.phaseTimer <= 1.0f && g.phaseTimer > 0.1f && g.time < 4 ) u.Text( x, 600, split ? 120 : 170, C::Accent, "¡YA!", CENTER, DISPLAY );
+		}
+	}
+	if ( g.bannerT > 0 && g.banner[0] )
+	{
+		float a = Clampf( g.bannerT / 0.4f, 0, 1 );
+		float k = Clampf( ( 2.6f - g.bannerT ) * 5, 0, 1 );
+		Col c = g.bannerTeam >= 0 ? TC[g.bannerTeam] : C::Accent;
+		float size = split ? 52.0f : 70.0f;
+		float w = ( u.Width( size, g.banner, DISPLAY ) + 200 ) * k;
+		u.SlantH( 960 - w / 2, 390, w / 2, size + 60, 30, c.Alpha( 0.0f ), c.Alpha( 0.95f * a ) );
+		u.SlantH( 960, 390, w / 2, size + 60, 30, c.Alpha( 0.95f * a ), c.Alpha( 0.0f ) );
+		u.Text( 960, 390 + size + 14, size, C::White.Alpha( a ), g.banner, CENTER, DISPLAY );
+	}
+
+	// map and each player's corner
+	if ( split ) MiniMap( g, 960 - 135, 1080 - 210, 270 );
+	else MiniMap( g, 1920 - 330, 24, 300 );
+	if ( g.human < 0 ) return;
+	if ( split )
+	{
+		FlagPlayerPanel( g, g.human, g.cfg.humanTeam, 0, 960, true, "J1", C::Accent, time );
+		FlagPlayerPanel( g, g.human2, g.cfg.human2Team, 960, 960, true, "J2", C::Cyan, time );
+	}
+	else FlagPlayerPanel( g, g.human, g.cfg.humanTeam, 0, 1920, false, names[g.human], C::White, time );
+}
+
+void Menu::DrawHud( const Game &g, const Mat4 &vp, const char *const *names, float time, const Mat4 *vp2 )
+{
+	if ( g.BigMap() ) { DrawFlagHud( g, vp, vp2, names, time ); return; }
 	UI &u = g_ui;
 	static const Col TC[2] = { Col( 0.9f, 0.16f, 0.13f ), Col( 0.16f, 0.4f, 1.0f ) };
 	static const Col TC2[2] = { Col( 0.6f, 0.06f, 0.06f ), Col( 0.06f, 0.18f, 0.6f ) };

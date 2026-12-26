@@ -47,7 +47,7 @@ struct Menu
 	void ShowResults( const Game &g, const MatchReward &r, int storyReward, const char *const *names );
 	void BackToHome() { screen = SCR_HOME; sel = 0; }
 	PreviewKind Preview( int &index ) const;
-	void DrawHud( const Game &g, const Mat4 &viewProj, const char *const *playerNames, float time );
+	void DrawHud( const Game &g, const Mat4 &viewProj, const char *const *playerNames, float time, const Mat4 *viewProj2 = nullptr );
 	void SetPauseInfo( const Game *g ) { pauseGame = g; }
 
 private:

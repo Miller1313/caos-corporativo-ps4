@@ -1,4 +1,5 @@
 #include "game.h"
+#include "playa.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +31,7 @@ void Game::SetBanner( const char *text, float t, int team )
 void Game::Start( const MatchConfig &c )
 {
 	cfg = c;
+	if ( c.sport == SPORT_FLAG ) cfg.arena = ARENA_PLAYA_ID;   // Bandera siempre en el mapa grande de la playa
 	score[0] = score[1] = 0;
 	clock = c.minutes * 60.0f;
 	stage = 0;
@@ -105,6 +107,21 @@ void Game::MovePlayer( Player &pl, Vec3 wish, bool turbo, float dt )
 	if ( pl.boostT > 0 ) maxSpeed *= 1.25f;
 	if ( pl.turboT > 0 ) maxSpeed *= 1.45f;
 	maxSpeed *= SpeedMul();
+	if ( pl.Stunned() )
+	{
+		// congelado, atrapado en la red o volando: no se controla
+		pl.vel *= Clampf( 1.0f - 6.0f * dt, 0, 1 );
+		return;
+	}
+	if ( pl.spinT > 0 )
+	{
+		// pisó la cáscara: gira sin control y sigue resbalando
+		pl.heading = WrapAngle( pl.heading + 13.0f * dt );
+		pl.vel *= Clampf( 1.0f - 0.6f * dt, 0, 1 );
+		return;
+	}
+	if ( pl.slowT > 0 ) maxSpeed *= 0.5f;
+	if ( BigMap() && Playa::InWater( pl.pos ) ) maxSpeed *= 0.6f;
 	float wl = Len2D( wish );
 	if ( wl > 1.0f ) wish = wish * ( 1.0f / wl );
 	Vec3 target = wish * maxSpeed;
@@ -202,7 +219,8 @@ void Game::Boost( Player &pl )
 void Game::Hit( int idx, float dmg, Vec3 dir, float force, int by, GameEvents &ev )
 {
 	Player &q = p[idx];
-	if ( q.fallen || q.hitCd > 0 || !q.active ) return;
+	if ( q.fallen || q.hitCd > 0 || !q.active || q.airT > 0 || q.blastT > 0 ) return;
+	if ( q.frozenT > 0 ) dmg *= 2.0f;   // congelado: se rompe fácil
 	q.stab = q.stab - dmg < 0 ? 0 : q.stab - dmg;
 	q.sinceHit = 0;
 	q.hitCd = 0.35f;
@@ -362,6 +380,17 @@ void Game::Physics( float dt, GameEvents &ev )
 		else if ( pl.sinceHit >= 5 && pl.stab < MAX_STAB )
 			pl.stab = Clampf( pl.stab + 26 * dt, 0, MAX_STAB );
 		if ( event == EV_WIND ) pl.vel += wind * ( 0.25f * dt );
+		if ( BigMap() )
+		{
+			if ( pl.airT > 0 || pl.blastT > 0 ) continue;   // volando: lo mueven las trampas
+			pl.pos += pl.vel * dt;
+			if ( Playa::InWater( pl.pos ) ) pl.vel *= Clampf( 1.0f - 1.2f * dt, 0, 1 );
+			Playa::Collide( pl.pos, pl.vel, CHAIR_R );
+			for ( const TrapObj &o : traps )
+				if ( o.active && o.type == TR_BARRICADA )
+					Playa::CollideBox( pl.pos, pl.vel, CHAIR_R, o.pos.x, o.pos.z, o.heading, 1.45f, 0.45f );
+			continue;
+		}
 		pl.pos += pl.vel * dt;
 		float lx = FIELD_HALF_X + 1.6f, lz = FIELD_HALF_Z + 1.2f;
 		if ( pl.pos.x < -lx ) { pl.pos.x = -lx; pl.vel.x *= -0.3f; }
@@ -378,6 +407,7 @@ void Game::Physics( float dt, GameEvents &ev )
 		for ( int j = i + 1; j < PLAYER_COUNT; j++ )
 		{
 			if ( !p[i].active || !p[j].active ) continue;
+			if ( p[i].airT > 0 || p[j].airT > 0 || p[i].blastT > 0 || p[j].blastT > 0 ) continue;
 			Vec3 d = p[j].pos - p[i].pos;
 			d.y = 0;
 			float l = Len2D( d ), minD = CHAIR_R * 2;
@@ -619,7 +649,7 @@ GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput, con
 		int h1 = human, t1 = cfg.humanTeam;
 		float c1 = charge;
 		human = human2; charge = charge2; cfg.humanTeam = cfg.human2Team;
-		HumanControl( *in2, dt, camYawForInput, ev );
+		HumanControl( *in2, dt, camYaw2 < 1e8f ? camYaw2 : camYawForInput, ev );
 		human2 = human; charge2 = charge;
 		human = h1; charge = c1; cfg.humanTeam = t1;
 	}
@@ -656,7 +686,20 @@ void Game::HumanControl( const PadInput &in, float dt, float camYawForInput, Gam
 		Vec3 fwd( -sinf( camYawForInput ), 0, -cosf( camYawForInput ) );
 		Vec3 right( -fwd.z, 0, fwd.x );
 		Vec3 wish = right * in.lx + fwd * ( -in.ly );
-		if ( !me.fallen )
+		if ( BigMap() )
+		{
+			if ( in.left ) CycleTrap( human, -1 );
+			if ( in.right ) CycleTrap( human, 1 );
+			if ( me.netT > 0 )
+			{
+				// sacudir el stick para soltarse de la red
+				float shake = fabsf( in.lx - me.wigX ) + fabsf( in.ly - me.wigY );
+				me.netT -= shake * 0.22f;
+			}
+			me.wigX = in.lx; me.wigY = in.ly;
+		}
+		if ( !me.fallen && me.Stunned() ) { MovePlayer( me, Vec3(), false, dt ); charge = 0; }
+		else if ( !me.fallen )
 		{
 			MovePlayer( me, wish, false, dt );
 			Vec3 dir = Len2D( wish ) > 0.2f ? wish : Vec3( cosf( me.heading ), 0, sinf( me.heading ) );

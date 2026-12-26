@@ -367,5 +367,8 @@ static void LoadFiles( Textures &t )
 	t.paredBolera = LoadFile( "pared_bolera" );
 	t.techoBolera = LoadFile( "techo_bolera" );
 	t.letreroBolera = LoadFile( "letrero_bolera" );
+	t.arena = LoadFile( "arena" );
+	t.mar = LoadFile( "mar" );
+	t.hieloTrampa = LoadFile( "hielo_trampa" );
 	if ( GLuint x = LoadFile( "cancha_voleibol" ) ) t.courtVolley = x;
 }

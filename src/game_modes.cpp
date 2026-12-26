@@ -1,5 +1,6 @@
 // Party modes: Quemado (dodgeball), Carrera (race), Bandera (capture the flag), Bolos (bowling) and Silla Royale.
 #include "game.h"
+#include "playa.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -84,7 +85,22 @@ void Game::ModeKickoff( int receivingTeam )
 	dodgeThrower = -1;
 	if ( NoBall() ) ball.pos = Vec3( 0, -30, 0 ), ball.vel = Vec3();
 	if ( s == SPORT_FLAG )
+	{
 		for ( int t = 0; t < 2; t++ ) { flagPos[t] = BaseOf( t ); flagCarrier[t] = -1; flagHome[t] = true; flagDropT[t] = 0; }
+		// everyone starts inside their base on the beach
+		static const float SP[PLAYERS_PER_TEAM][2] = { { 3.0f, 0 }, { 1.2f, -2.6f }, { 1.2f, 2.6f } };
+		for ( int i = 0; i < PLAYER_COUNT; i++ )
+		{
+			Player &pl = p[i];
+			float side = pl.team == TEAM_RED ? 1.0f : -1.0f;
+			const float *o = SP[i % PLAYERS_PER_TEAM];
+			pl.home = BaseOf( pl.team ) + Vec3( o[0] * side, 0, o[1] );
+			if ( !pl.active ) continue;
+			pl.pos = pl.home;
+			pl.heading = pl.team == TEAM_RED ? 0.0f : 3.14159265f;
+		}
+		TrapsReset();
+	}
 	if ( s == SPORT_BOWLING )
 		for ( int t = 0; t < 2; t++ )
 		{
@@ -255,6 +271,7 @@ void Game::ModeHuman( bool release, float charge, bool pass, bool lob, Vec3 wish
 		return;
 	}
 	if ( release || pass ) Dash( human );
+	if ( lob && BigMap() ) UseTrap( human, wish, ev );
 }
 
 // ---------------------------------------------------------------- bots
@@ -354,17 +371,34 @@ void Game::ModeBot( int idx, float dt, GameEvents &ev )
 		int rival = 1 - t;
 		bool carrying = flagCarrier[rival] == idx;
 		int myFlagCarrier = flagCarrier[t];
-		if ( carrying ) wish = toward( BaseOf( t ), 0.5f );
-		else if ( myFlagCarrier >= 0 && ( role != 0 || Len2D( p[myFlagCarrier].pos - pl.pos ) < 6 ) )
+		// on the beach map the bots walk around walls: they head to the next point of their path
+		auto go = [&]( Vec3 at, float slow ) {
+			Vec3 w = Nav( idx, at );
+			Vec3 d = at - pl.pos;
+			float l = Len2D( d );
+			Vec3 dir = w - pl.pos;
+			dir.y = 0;
+			return Len2D( dir ) > 0.1f ? Norm( dir ) * Clampf( l / slow, 0.25f, 1.0f ) : Vec3();
+		};
+		// the nearest chest that is ready (to collect traps)
+		int chest = -1;
+		float cd = 1e9f;
+		for ( int k = 0; k < Playa::CHESTS; k++ )
+			if ( chests[k].ready ) { float d = Len2D( chests[k].pos - pl.pos ); if ( d < cd ) { cd = d; chest = k; } }
+		bool wantsTraps = pl.TrapTotal() < 3 && chest >= 0;
+		if ( carrying ) wish = go( BaseOf( t ), 0.5f );
+		else if ( myFlagCarrier >= 0 && ( role != 0 || Len2D( p[myFlagCarrier].pos - pl.pos ) < 8 ) )
 		{
 			Player &c = p[myFlagCarrier];
-			wish = toward( c.pos + c.vel * 0.3f, 0.3f );
+			wish = go( c.pos + c.vel * 0.3f, 0.3f );
 			if ( Len2D( c.pos - pl.pos ) < 2.4f && Dot( Norm( c.pos - pl.pos ), Vec3( cosf( pl.heading ), 0, sinf( pl.heading ) ) ) > 0.6f ) Dash( idx );
 		}
-		else if ( !flagHome[t] && flagCarrier[t] < 0 && ( role != 0 || Len2D( flagPos[t] - pl.pos ) < 8 ) )
-			wish = toward( flagPos[t], 0.3f );   // bring our flag back
+		else if ( !flagHome[t] && flagCarrier[t] < 0 && ( role != 0 || Len2D( flagPos[t] - pl.pos ) < 10 ) )
+			wish = go( flagPos[t], 0.3f );   // bring our flag back
+		else if ( wantsTraps && ( cd < 9.0f || ( role == 1 && cd < 22.0f ) ) )
+			wish = go( chests[chest].pos, 0.2f );   // a chest close by: grab a trap
 		else if ( role == 0 || ( role == 2 && flagCarrier[rival] < 0 ) )
-			wish = toward( flagPos[rival], 0.3f );
+			wish = go( flagPos[rival], 0.3f );
 		else if ( role == 2 )
 		{
 			// escort our carrier: block the rival closest to them
@@ -373,18 +407,19 @@ void Game::ModeBot( int idx, float dt, GameEvents &ev )
 			float td = 1e9f;
 			for ( int i = 0; i < PLAYER_COUNT; i++ )
 				if ( p[i].active && p[i].team != t ) { float d = Len2D( p[i].pos - c.pos ); if ( d < td ) { td = d; threat = i; } }
-			wish = threat >= 0 ? toward( LerpV( c.pos, p[threat].pos, 0.6f ), 0.5f ) : toward( c.pos, 1.0f );
+			wish = threat >= 0 ? go( LerpV( c.pos, p[threat].pos, 0.6f ), 0.5f ) : go( c.pos, 1.0f );
 			if ( threat >= 0 && Len2D( p[threat].pos - pl.pos ) < 2.0f ) Dash( idx );
 		}
 		else
 		{
-			// defender guards the flag
-			Vec3 guard = LerpV( BaseOf( t ), Vec3(), 0.25f );
+			// defender guards the flag from the front of the base
+			Vec3 guard = BaseOf( t ) + Vec3( t == TEAM_RED ? 3.5f : -3.5f, 0, sinf( time * 0.4f + idx ) * 2.0f );
 			float d;
 			int r = nearestRival( d );
-			if ( r >= 0 && Len2D( p[r].pos - BaseOf( t ) ) < 7 ) { guard = p[r].pos; if ( d < 2.2f ) Dash( idx ); }
-			wish = toward( guard, 1.0f );
+			if ( r >= 0 && Len2D( p[r].pos - BaseOf( t ) ) < 10 ) { guard = p[r].pos; if ( d < 2.2f ) Dash( idx ); }
+			wish = go( guard, 1.0f );
 		}
+		if ( phase == PH_PLAYING ) TrapBot( idx, ev );
 		MovePlayer( pl, wish, false, dt );
 		return;
 	}
@@ -591,6 +626,7 @@ void Game::ModePhysics( float dt, GameEvents &ev )
 
 	if ( s == SPORT_FLAG )
 	{
+		TrapsUpdate( dt, ev );
 		for ( int t = 0; t < 2; t++ )
 		{
 			int &c = flagCarrier[t];
@@ -612,7 +648,7 @@ void Game::ModePhysics( float dt, GameEvents &ev )
 			for ( int i = 0; i < PLAYER_COUNT; i++ )
 			{
 				Player &pl = p[i];
-				if ( !pl.active || pl.fallen || Len2D( pl.pos - flagPos[t] ) > 1.1f ) continue;
+				if ( !pl.active || pl.fallen || pl.Stunned() || Len2D( pl.pos - flagPos[t] ) > 1.1f ) continue;
 				if ( pl.team != t )
 				{
 					bool carryingOther = flagCarrier[1 - t] == i;
