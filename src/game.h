@@ -28,6 +28,7 @@ struct MatchConfig
 	int sport = SPORT_FOOTBALL, rules = RULES_CLASSIC, difficulty = DIFF_NORMAL, minutes = 3;
 	bool events = true;
 	int humanTeam = TEAM_RED;
+	int human2Team = -1;      // second controller: its team, -1 = nobody
 	bool demo = false;          // all bots, never ends (menu background)
 	int arena = 0;
 };
@@ -111,6 +112,8 @@ struct Game
 	int target = 5;            // points needed in "a puntos"
 	float charge = 0;          // shot charge of the human player
 	int human = 0;             // index of the player you control (-1 in demo)
+	int human2 = -1;           // player of the second controller (-1 = none)
+	float charge2 = 0;
 	float time = 0;
 	int winner = -1;
 	float ballR = 0.33f;
@@ -146,7 +149,8 @@ struct Game
 	int bannerTeam = -1;
 
 	void Start( const MatchConfig &c );
-	GameEvents Update( const PadInput &in, float dt, float camYawForInput );
+	GameEvents Update( const PadInput &in, float dt, float camYawForInput, const PadInput *in2 = nullptr );
+	void HumanControl( const PadInput &in, float dt, float camYawForInput, GameEvents &ev );
 	float CdMax( int skill ) const;
 	bool IsGolden() const { return stage == 2; }
 	const char *StageLabel() const;

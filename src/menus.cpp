@@ -44,6 +44,7 @@ MatchConfig Menu::BuildConfig( int sport )
 	c.minutes = s.minutes;
 	c.events = s.events || s.rules == RULES_CHAOS;
 	c.humanTeam = teamChoice;
+	c.human2Team = players > 0 && g_pad2Connected ? ( players == 1 ? 1 - teamChoice : teamChoice ) : -1;
 	c.arena = s.arena < 0 ? rand() % ARENA_TOTAL : s.arena;
 	return c;
 }
@@ -129,7 +130,7 @@ MenuAction Menu::Update( const PadInput &in, float dt, bool inMatch )
 
 	case SCR_SETUP:
 	{
-		const int N = 9;
+		const int N = 10;
 		if ( up ) sel = ( sel + N - 1 ) % N;
 		if ( down ) sel = ( sel + 1 ) % N;
 		int d = left ? -1 : right ? 1 : 0;
@@ -165,6 +166,7 @@ MenuAction Menu::Update( const PadInput &in, float dt, bool inMatch )
 				break;
 			}
 			case 7: st.events = !st.events; break;
+			case 8: players = ( players + d + 3 ) % 3; break;
 			}
 		}
 		if ( in.accept ) { StartQuick( setupTour ); g_profile.Save(); return ACT_START; }
@@ -674,20 +676,30 @@ void Menu::DrawSetup( float time )
 	snprintf( v[5], 96, "%s", teamChoice == 0 ? "Rojo" : "Azul" );
 	snprintf( v[6], 96, "%s", CHARACTERS[CharacterIndex( g_profile.character )].name );
 	snprintf( v[7], 96, "%s", st.events ? "Activados" : "Desactivados" );
-	static const char *labels[8] = { "DEPORTE", "ESCENARIO", "REGLAS", "DIFICULTAD", "DURACIÓN", "EQUIPO", "PERSONAJE", "EVENTOS" };
-	for ( int i = 0; i < 8; i++ )
+	static const char *PL[3] = { "1 jugador", "2 jugadores · rivales", "2 jugadores · mismo equipo" };
+	char v8[96];
+	snprintf( v8, sizeof( v8 ), "%s", PL[players] );
+	static const char *labels[9] = { "DEPORTE", "ESCENARIO", "REGLAS", "DIFICULTAD", "DURACIÓN", "EQUIPO", "PERSONAJE", "EVENTOS", "JUGADORES" };
+	for ( int i = 0; i < 9; i++ )
 	{
-		float y = 190 + i * 84;
+		float y = 180 + i * 74;
 		bool s = sel == i;
-		Tile( 96, y, 780, 70, s, labels[i], "", true, 28 );
+		const char *val = i == 8 ? v8 : v[i];
+		Tile( 96, y, 780, 62, s, labels[i], "", true, 26 );
 		Col vc = s ? Col( 0.08f, 0.05f, 0.02f ) : ( i == 5 ? ( teamChoice == 0 ? C::Red : C::Blue ) : C::White );
-		u.Text( 660, y + 47, 26, vc, v[i], CENTER, BODY, !s );
-		Chevron( 470, y + 35, 10, s ? Col( 0.08f, 0.05f, 0.02f ) : C::Dim, false );
-		Chevron( 850, y + 35, 10, s ? Col( 0.08f, 0.05f, 0.02f ) : C::Dim, true );
+		u.Text( 660, y + 41, i == 8 ? 20 : 24, vc, val, CENTER, BODY, !s );
+		Chevron( 470, y + 31, 10, s ? Col( 0.08f, 0.05f, 0.02f ) : C::Dim, false );
+		Chevron( 850, y + 31, 10, s ? Col( 0.08f, 0.05f, 0.02f ) : C::Dim, true );
+	}
+	if ( players > 0 )
+	{
+		bool ok = g_pad2Connected;
+		u.Text( 100, 180 + 9 * 74 - 6, 17, ok ? C::Green : C::Circle,
+				ok ? "Segundo control conectado" : "Enciende el 2º control, pulsa PS y entra con otro usuario (o invitado)" );
 	}
 	// start button
-	bool go = sel == 8;
-	float by = 190 + 8 * 84 + 14;
+	bool go = sel == 9;
+	float by = 180 + 9 * 74 + 14;
 	if ( go ) u.Shadow( 96, by, 780, 84, 18, 0.6f );
 	u.SlantH( 96, by, 780, 84, 22, go ? C::Green : Col( 0.1f, 0.35f, 0.18f, 0.9f ), go ? Col( 0.1f, 0.7f, 0.35f ) : Col( 0.05f, 0.25f, 0.12f, 0.9f ) );
 	u.Button( BTN_CROSS, 400, by + 42, 40 );
@@ -1136,14 +1148,14 @@ void Menu::DrawHud( const Game &g, const Mat4 &vp, const char *const *names, flo
 			if ( !pl.active ) continue;
 			float sx, sy;
 			if ( !Project( vp, pl.pos + Vec3( 0, 1.95f, 0 ), sx, sy ) ) continue;
-			bool me = i == g.human;
-			const char *n = me ? "TÚ" : names[i];
+			bool me = i == g.human, me2 = i == g.human2;
+			const char *n = me ? ( g.human2 >= 0 ? "J1" : "TÚ" ) : me2 ? "J2" : names[i];
 			float w = u.Width( 15, n ) + 26;
 			u.Round( sx - w / 2, sy - 26, w, 30, 15, Col( 0.03f, 0.04f, 0.07f, 0.75f ) );
 			u.Round( sx - w / 2, sy - 26, 8, 30, 4, TC[pl.team] );
-			u.Text( sx + 3, sy - 5, 15, me ? C::Accent : C::White, n, CENTER, BODY, false );
+			u.Text( sx + 3, sy - 5, 15, me ? C::Accent : me2 ? C::Cyan : C::White, n, CENTER, BODY, false );
 			if ( pl.stab < MAX_STAB - 1 ) ProgressBar( sx - w / 2 + 6, sy + 8, w - 12, 5, pl.stab / MAX_STAB, Col( 1, 0.7f, 0.2f ), Col( 1, 0.35f, 0.1f ) );
-			if ( me ) { u.Poly( sx - 9, sy + 8, sx + 9, sy + 8, sx, sy + 20, sx, sy + 20, C::Accent ); }
+			if ( me || me2 ) { u.Poly( sx - 9, sy + 8, sx + 9, sy + 8, sx, sy + 20, sx, sy + 20, me ? C::Accent : C::Cyan ); }
 		}
 
 	// broadcast scoreboard
@@ -1226,7 +1238,27 @@ void Menu::DrawHud( const Game &g, const Mat4 &vp, const char *const *names, flo
 	u.Text( 72, 1000, 28, C::White, names[g.human], LEFT, DISPLAY );
 	u.Text( 440, 997, 15, C::Grey, me.fallen ? "¡TUMBADO!" : "ESTABILIDAD", RIGHT );
 	ProgressBar( 72, 1014, 368, 12, me.stab / MAX_STAB, me.fallen ? C::Circle : C::Green, me.fallen ? Col( 0.6f, 0.1f, 0.1f ) : Col( 0.1f, 0.6f, 0.3f ) );
-	if ( me.fallen ) u.Text( 960, 700, 50, C::Circle, "¡TE TUMBARON!", CENTER, DISPLAY );
+	if ( me.fallen ) u.Text( 960, 700, 50, C::Circle, g.human2 >= 0 ? "¡TUMBARON A J1!" : "¡TE TUMBARON!", CENTER, DISPLAY );
+	if ( g.human2 >= 0 )
+	{
+		// compact card of the second player: stability and which skills are ready
+		const Player &p2 = g.p[g.human2];
+		u.Shadow( 40, 872, 420, 76, 14, 0.5f );
+		u.RoundV( 40, 872, 420, 76, 16, Col( 0.09f, 0.1f, 0.16f, 0.92f ), Col( 0.03f, 0.04f, 0.07f, 0.92f ) );
+		u.Round( 40, 872, 10, 76, 5, TC[p2.team] );
+		u.Text( 72, 906, 24, C::Cyan, "JUGADOR 2", LEFT, DISPLAY );
+		ProgressBar( 72, 920, 240, 10, p2.stab / MAX_STAB, p2.fallen ? C::Circle : C::Green, p2.fallen ? Col( 0.6f, 0.1f, 0.1f ) : Col( 0.1f, 0.6f, 0.3f ) );
+		const float cds[4] = { p2.boostCd, p2.cd[SK_TURBO], p2.cd[SK_MAGNET], p2.cd[SK_CHAOS] };
+		const PadButton bs[4] = { BTN_R2, BTN_L2, BTN_R1, BTN_L1 };
+		for ( int k = 0; k < 4; k++ )
+		{
+			float x = 340 + k * 32;
+			u.Circle( x, 910, 13, cds[k] <= 0 ? C::Accent : Col( 1, 1, 1, 0.12f ) );
+		}
+		(void)bs;
+		if ( g.charge2 > 0 ) ProgressBar( 72, 934, 240, 6, g.charge2, C::Accent, C::Accent2 );
+		if ( p2.fallen ) u.Text( 960, 760, 44, C::Cyan, "¡TUMBARON A J2!", CENTER, DISPLAY );
+	}
 
 	// skills: circles with cooldown rings, bottom right
 	struct { PadButton btn; const char *name; float t, max; bool active; } sk[4] = {

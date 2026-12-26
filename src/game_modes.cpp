@@ -185,11 +185,13 @@ void Game::Eliminate( int idx, int by, GameEvents &ev )
 	if ( holder == idx ) holder = -1;
 	if ( by >= 0 && p[by].team != q.team ) p[by].st.knocks++;
 	// the real player takes over a teammate that is still in
-	if ( idx == human )
+	if ( idx == human || idx == human2 )
 	{
-		int base = cfg.humanTeam * PLAYERS_PER_TEAM;
+		int &who = idx == human ? human : human2;
+		int team = idx == human ? cfg.humanTeam : cfg.human2Team;
+		int base = team * PLAYERS_PER_TEAM;
 		for ( int i = base; i < base + PLAYERS_PER_TEAM; i++ )
-			if ( p[i].active ) { p[human].human = false; human = i; p[i].human = true; break; }
+			if ( p[i].active && !p[i].human ) { p[who].human = false; who = i; p[i].human = true; break; }
 	}
 }
 
@@ -299,7 +301,7 @@ void Game::ModeBot( int idx, float dt, GameEvents &ev )
 			int closest = -1;
 			float bd = 1e9f;
 			for ( int i = t * PLAYERS_PER_TEAM; i < ( t + 1 ) * PLAYERS_PER_TEAM; i++ )
-				if ( p[i].active && !p[i].fallen && i != human ) { float d = Len2D( p[i].pos - ball.pos ); if ( d < bd ) { bd = d; closest = i; } }
+				if ( p[i].active && !p[i].fallen && !p[i].human ) { float d = Len2D( p[i].pos - ball.pos ); if ( d < bd ) { bd = d; closest = i; } }
 			wish = closest == idx ? toward( ball.pos, 0.5f ) : toward( Vec3( side * ( 5 + role * 2.5f ), 0, ( role - 1 ) * 4.5f ), 2.0f );
 		}
 		else

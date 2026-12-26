@@ -44,7 +44,7 @@ struct DrawItem
 static std::vector<DrawItem> s_static;
 static uint32_t s_maskSport = 0xFFFFFFFFu, s_maskArena = 0xFFFFFFFFu;
 static bool s_roof = false;
-enum { ARENA_OFFICE, ARENA_ROOFTOP, ARENA_SERVERS, ARENA_CAFE, ARENA_PARKING, ARENA_MERIDA, ARENA_PARK, ARENA_COUNT };
+enum { ARENA_OFFICE, ARENA_ROOFTOP, ARENA_SERVERS, ARENA_CAFE, ARENA_PARKING, ARENA_MERIDA, ARENA_PARK, ARENA_BOLERA, ARENA_COUNT };
 #define SPORT_BIT( s ) ( 1u << ( s ) )
 #define ARENA_BIT( a ) ( 1u << ( a ) )
 
@@ -274,6 +274,11 @@ static void BuildArena()
 			s_maskSport = SPORT_BIT( SPORT_FOOTBALL );
 			AddStatic( d, Mat( s_tex.futbol, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
+		if ( s_tex.bolos )
+		{
+			s_maskSport = SPORT_BIT( SPORT_BOWLING );
+			AddStatic( d, Mat( s_tex.bolos, Vec3( 1, 1, 1 ), 0.75f, 100 ), false );
+		}
 		if ( s_tex.royale )
 		{
 			s_maskSport = SPORT_BIT( SPORT_ROYALE );
@@ -295,7 +300,7 @@ static void BuildArena()
 			AddStatic( d, Mat( s_tex.balonmano, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		}
 		s_maskSport = ( s_tex.futbol ? 0u : SPORT_BIT( SPORT_FOOTBALL ) ) | ( s_tex.balonmano ? 0u : SPORT_BIT( SPORT_HANDBALL ) ) | ( s_tex.quemado ? 0u : SPORT_BIT( SPORT_DODGEBALL ) ) | ( s_tex.carrera ? 0u : SPORT_BIT( SPORT_RACE ) ) |
-		              SPORT_BIT( SPORT_FLAG ) | SPORT_BIT( SPORT_BOWLING ) | ( s_tex.royale ? 0u : SPORT_BIT( SPORT_ROYALE ) );
+		              SPORT_BIT( SPORT_FLAG ) | ( s_tex.bolos ? 0u : SPORT_BIT( SPORT_BOWLING ) ) | ( s_tex.royale ? 0u : SPORT_BIT( SPORT_ROYALE ) );
 		AddStatic( d, Mat( s_tex.carpet, Vec3( 1, 1, 1 ), 0.05f, 8 ), false );
 		s_maskSport = SPORT_BIT( SPORT_HOCKEY );
 		if ( s_tex.iceFromFile )
@@ -1120,6 +1125,87 @@ static void BuildPark()
 	s_maskArena = 0xFFFFFFFFu;
 }
 
+// Bolera Retro: neon bowling alley with decorative lanes, arcades, a bar and the shoe counter
+static void BuildBolera()
+{
+	s_maskArena = ARENA_BIT( ARENA_BOLERA );
+	s_maskSport = 0xFFFFFFFFu;
+	const float HX = 25.6f, HZ = 19.0f, H = 5.5f;
+	{
+		MeshData d;
+		d.AddPlane( HX * 2, HZ * 2, HX / 1.5f, HZ / 1.5f );
+		AddStatic( d, Mat( s_tex.alfombraBolera ? s_tex.alfombraBolera : s_tex.carpet, s_tex.alfombraBolera ? Vec3( 1, 1, 1 ) : Vec3( 0.15f, 0.12f, 0.3f ), 0.05f, 8, 0.12f ), false );
+	}
+	{	// walls, ceiling, neon strips along the walls, entrance door and the big sign
+		MeshData w, c, pink, cyan, door, sign;
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.4f ), Translate( 0, H / 2, -HZ ) );
+		PLACE( w, AddBox( HX * 2, H, 0.3f, 0.4f ), Translate( 0, H / 2, HZ ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.4f ), Translate( -HX, H / 2, 0 ) );
+		PLACE( w, AddBox( 0.3f, H, HZ * 2, 0.4f ), Translate( HX, H / 2, 0 ) );
+		PLACE( c, AddBox( HX * 2, 0.2f, HZ * 2, 0.5f ), Translate( 0, H + 0.1f, 0 ) );
+		for ( int s = -1; s <= 1; s += 2 )
+		{
+			PLACE( pink, AddBox( HX * 2 - 0.6f, 0.08f, 0.08f ), Translate( 0, H - 0.6f, s * ( HZ - 0.2f ) ) );
+			PLACE( cyan, AddBox( 0.08f, 0.08f, HZ * 2 - 0.6f ), Translate( s * ( HX - 0.2f ), H - 0.6f, 0 ) );
+			PLACE( cyan, AddBox( HX * 2 - 0.6f, 0.05f, 0.05f ), Translate( 0, 0.12f, s * ( HZ - 0.2f ) ) );
+			PLACE( pink, AddBox( 0.05f, 0.05f, HZ * 2 - 0.6f ), Translate( s * ( HX - 0.2f ), 0.12f, 0 ) );
+		}
+		PLACE( door, AddBox( 1.1f, 2.5f, 0.08f ), Translate( -0.57f, 1.25f, HZ - 0.2f ) );
+		PLACE( door, AddBox( 1.1f, 2.5f, 0.08f ), Translate( 0.57f, 1.25f, HZ - 0.2f ) );
+		{	// sign over the decorative lanes, on the north wall, facing south
+			size_t base = sign.v.size();
+			float x0 = -5.0f, x1 = 5.0f, y0 = 3.3f, y1 = 5.8f, z = -HZ + 0.25f;
+			Vertex v0 = { x0, y0, z, 0, 0, 1, 0, 1 }, v1 = { x1, y0, z, 0, 0, 1, 1, 1 }, v2 = { x1, y1, z, 0, 0, 1, 1, 0 }, v3 = { x0, y1, z, 0, 0, 1, 0, 0 };
+			sign.v.push_back( v0 ); sign.v.push_back( v1 ); sign.v.push_back( v2 ); sign.v.push_back( v3 );
+			uint16_t q[12] = { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };
+			for ( int k = 0; k < 12; k++ ) sign.i.push_back( (uint16_t)( base + q[k] ) );
+		}
+		if ( s_tex.paredBolera ) AddStatic( w, Mat( s_tex.paredBolera, Vec3( 1, 1, 1 ), 0.2f, 20, 0.25f ), false );
+		else AddStatic( w, Mat( s_tex.wall, Vec3( 0.12f, 0.1f, 0.16f ), 0.1f, 10 ), false );
+		AddStatic( pink, Mat( s_tex.white, Vec3( 1.0f, 0.25f, 0.8f ), 0, 4, 1.5f ), false );
+		AddStatic( cyan, Mat( s_tex.white, Vec3( 0.15f, 0.9f, 1.0f ), 0, 4, 1.5f ), false );
+		AddStatic( door, Mat( s_tex.glass, Vec3( 0.4f, 0.4f, 0.6f ), 1.0f, 160, 0.15f ), false );
+		AddStatic( sign, Mat( s_tex.letreroBolera ? s_tex.letreroBolera : s_tex.white, Vec3( 1, 1, 1 ), 0.1f, 10, 1.3f ), false );
+		s_roof = true;
+		AddStatic( c, Mat( s_tex.techoBolera ? s_tex.techoBolera : s_tex.ceiling, s_tex.techoBolera ? Vec3( 0.8f, 0.8f, 0.85f ) : Vec3( 0.1f, 0.1f, 0.12f ), 0.0f, 4 ), false );
+		s_roof = false;
+	}
+	{	// two decorative lanes along the north wall with gutters and a pin machine at each end
+		MeshData lane, gutter, machine, glow;
+		for ( int k = 0; k < 2; k++ )
+		{
+			float z = k ? -13.8f : -16.9f;
+			PLACE( lane, AddBox( 41.0f, 0.06f, 1.8f ), Translate( 0, 0.03f, z ) );
+			PLACE( gutter, AddBox( 41.0f, 0.04f, 0.3f ), Translate( 0, 0.02f, z - 1.05f ) );
+			PLACE( gutter, AddBox( 41.0f, 0.04f, 0.3f ), Translate( 0, 0.02f, z + 1.05f ) );
+			for ( int s = -1; s <= 1; s += 2 )
+			{
+				PLACE( machine, AddBox( 2.6f, 2.4f, 2.6f ), Translate( s * 22.8f, 1.2f, z ) );
+				PLACE( glow, AddBox( 0.05f, 0.5f, 2.0f ), Translate( s * 21.47f, 2.0f, z ) );
+			}
+		}
+		AddStatic( lane, Mat( s_tex.wood, Vec3( 0.95f, 0.78f, 0.55f ), 0.9f, 140 ), false );
+		AddStatic( gutter, Mat( s_tex.metal, Vec3( 0.2f, 0.2f, 0.22f ), 0.8f, 100 ), false );
+		AddStatic( machine, Mat( s_tex.metal, Vec3( 0.12f, 0.12f, 0.15f ), 0.6f, 60 ), true );
+		AddStatic( glow, Mat( s_tex.white, Vec3( 1.0f, 0.3f, 0.85f ), 0, 4, 1.4f ), false );
+	}
+	{	// popcorn machines (red cart with a glass box on top) next to the bar
+		MeshData cart, glass, top;
+		for ( int k = 0; k < 2; k++ )
+		{
+			float z = k ? 10.6f : -5.0f;
+			PLACE( cart, AddBox( 0.9f, 0.9f, 0.7f ), Translate( 22.6f, 0.45f, z ) );
+			PLACE( glass, AddBox( 0.8f, 0.7f, 0.6f ), Translate( 22.6f, 1.25f, z ) );
+			PLACE( top, AddBox( 0.95f, 0.15f, 0.75f ), Translate( 22.6f, 1.68f, z ) );
+		}
+		AddStatic( cart, Mat( s_tex.white, Vec3( 0.85f, 0.1f, 0.1f ), 0.5f, 50 ), true );
+		AddStatic( glass, Mat( s_tex.white, Vec3( 1.0f, 0.88f, 0.45f ), 0.8f, 120, 0.5f ), false );
+		AddStatic( top, Mat( s_tex.white, Vec3( 0.85f, 0.1f, 0.1f ), 0.5f, 50 ), false );
+	}
+	LoadLayout( "bolera" );
+	s_maskArena = 0xFFFFFFFFu;
+}
+
 // ---------------------------------------------------------------- dynamic models (chair + player)
 struct Part { Mesh mesh; Material mat; bool teamTint; int group; int style; };   // style: 1 metal, 2 frame
 static std::vector<Part> s_chairParts;
@@ -1179,7 +1265,7 @@ static void BuildModeProps()
 		}
 	}
 	{	// Bolos: lanes towards the bins
-		s_maskSport = SPORT_BIT( SPORT_BOWLING );
+		s_maskSport = s_tex.bolos ? 0u : SPORT_BIT( SPORT_BOWLING );
 		MeshData l;
 		for ( int s = -1; s <= 1; s += 2 )
 			for ( int z = -1; z <= 1; z += 2 ) PLACE( l, AddBox( 6.0f, 0.02f, 0.1f ), Translate( s * 9.5f, 0.02f, z * 1.7f ) );
@@ -1301,7 +1387,8 @@ static const ArenaLook ARENA_LOOK[ARENA_COUNT] = {
 	{ Vec3( 0.3f, 1.0f, -0.35f ), Vec3( 1.45f, 1.2f, 0.95f ), Vec3( 0.55f, 0.42f, 0.32f ), Vec3( 0.55f, 0.43f, 0.33f ), 0.55f, 18.0f },
 	{ Vec3( 0.1f, 1.0f, 0.2f ), Vec3( 1.05f, 1.1f, 1.2f ), Vec3( 0.12f, 0.13f, 0.15f ), Vec3( 0.14f, 0.15f, 0.17f ), 0.42f, 14.0f },
 	{ Vec3( 0.55f, 0.85f, -0.4f ), Vec3( 1.6f, 1.5f, 1.32f ), Vec3( 0.52f, 0.72f, 0.95f ), Vec3( 0.62f, 0.76f, 0.92f ), 0.55f, 40.0f },
-	{ Vec3( -0.45f, 0.9f, 0.3f ), Vec3( 1.55f, 1.48f, 1.25f ), Vec3( 0.55f, 0.74f, 0.92f ), Vec3( 0.6f, 0.72f, 0.75f ), 0.55f, 38.0f } };
+	{ Vec3( -0.45f, 0.9f, 0.3f ), Vec3( 1.55f, 1.48f, 1.25f ), Vec3( 0.55f, 0.74f, 0.92f ), Vec3( 0.6f, 0.72f, 0.75f ), 0.55f, 38.0f },
+	{ Vec3( 0.2f, 1.0f, 0.3f ), Vec3( 1.1f, 1.0f, 1.2f ), Vec3( 0.05f, 0.03f, 0.1f ), Vec3( 0.08f, 0.04f, 0.14f ), 0.42f, 16.0f } };
 static Mat4 s_lightVP, s_viewProj;
 static Vec3 s_camPos;
 
@@ -1402,6 +1489,7 @@ static void AssignCharacters( const Game &g )
 		L.kickTime = -10;
 		s_names[i] = CHARACTERS[c].name;
 	}
+	if ( g.human2 >= 0 ) s_names[g.human2] = "Jugador 2";
 }
 
 static void DrawShadowOnly( const Mesh &m, const Mat4 &model ) { DrawShadow( m, model ); }
@@ -1510,7 +1598,11 @@ static bool Visible( const DrawItem &it, const Game &g )
 struct PropMeshes { std::vector<Mesh> mesh; std::vector<Material> mat; Vec3 centre; float k = 1; bool tried = false, ok = false; };
 static const PropMeshes *BallModelMeshes( const char *name )
 {
-	static PropMeshes cache;   // only the volleyball for now
+	static std::vector<std::pair<std::string, PropMeshes *>> all;
+	PropMeshes *found = nullptr;
+	for ( auto &e : all ) if ( e.first == name ) found = e.second;
+	if ( !found ) { found = new PropMeshes; all.push_back( { name, found } ); }
+	PropMeshes &cache = *found;
 	if ( !cache.tried )
 	{
 		cache.tried = true;
@@ -1567,8 +1659,20 @@ static void DrawModeProps( const Game &g, float time )
 			for ( int k = 0; k < PINS; k++ )
 			{
 				Mat4 m = PinModel( g.pins[t][k] );
-				DrawLit( s_binMesh, m, Mat( s_tex.metal, Vec3( 0.72f, 0.74f, 0.78f ), 0.95f, 130 ), one );
-				DrawLit( s_binBand, m, Mat( s_tex.white, TEAM_COLOR[t], 0.5f, 40, 0.15f ), one );
+				const PropMeshes *pm = BallModelMeshes( "pino_bolos" );
+				if ( pm )
+				{
+					// pin model: base on the floor, 0.9 m tall (k was made for a 0.66 m ball)
+					float kk = pm->k * 0.9f / 0.66f * 1.15f;
+					Mat4 pmx = Mul( m, Mul( Translate( 0, 0.52f, 0 ), Mul( Scale( kk, kk, kk ), Translate( pm->centre * -1.0f ) ) ) );
+					for ( size_t q = 0; q < pm->mesh.size(); q++ ) DrawLit( pm->mesh[q], pmx, pm->mat[q], one );
+					DrawLit( s_binBand, Mul( m, Mul( Translate( 0, -0.35f, 0 ), Scale( 0.75f, 0.5f, 0.75f ) ) ), Mat( s_tex.white, TEAM_COLOR[t], 0.5f, 40, 0.4f ), one );
+				}
+				else
+				{
+					DrawLit( s_binMesh, m, Mat( s_tex.metal, Vec3( 0.72f, 0.74f, 0.78f ), 0.95f, 130 ), one );
+					DrawLit( s_binBand, m, Mat( s_tex.white, TEAM_COLOR[t], 0.5f, 40, 0.15f ), one );
+				}
 			}
 	if ( g.cfg.sport == SPORT_FLAG )
 		for ( int t = 0; t < 2; t++ )
@@ -1653,7 +1757,7 @@ static void RenderScene( const Game &g, float time )
 	{
 		GLuint bt = g.cfg.sport == SPORT_BASKETBALL ? s_tex.ballBasket : g.cfg.sport == SPORT_VOLLEYBALL ? s_tex.ballVolley
 				  : g.cfg.sport == SPORT_HANDBALL ? s_tex.ballHand : s_tex.ball;
-		const PropMeshes *bm = g.cfg.sport == SPORT_VOLLEYBALL ? BallModelMeshes( "balon_voleibol" ) : nullptr;
+		const PropMeshes *bm = g.cfg.sport == SPORT_VOLLEYBALL ? BallModelMeshes( "balon_voleibol" ) : g.cfg.sport == SPORT_BOWLING ? BallModelMeshes( "bola_bolos" ) : nullptr;
 		if ( bm )
 		{
 			// the downloaded ball, scaled to the size of the ball of the game (ballM already holds that size for r = 0.33)
@@ -1822,10 +1926,11 @@ static void RenderPreview( PreviewKind kind, int index, float time )
 }
 
 // ---------------------------------------------------------------- controller
-static int32_t s_pad = -1;
-static uint32_t s_prevButtons = 0;
+struct PadState { int32_t handle = -1, user = -1; uint32_t prevButtons = 0; bool prevL2 = false, prevR2 = false; };
+static PadState s_p1, s_p2;   // first controller (the console user) and second controller (another signed-in user)
+static int32_t &s_pad = s_p1.handle;
 static int s_vibeFrames = 0;
-static bool s_prevL2 = false, s_prevR2 = false;
+bool g_pad2Connected = false;
 
 static float Stick( uint8_t v )
 {
@@ -1844,6 +1949,7 @@ static void InitPad()
 	int32_t user = -1;
 	sceUserServiceGetInitialUser( &user );
 	s_pad = scePadOpen( user, 0, 0, nullptr );
+	s_p1.user = user;
 	char name[64] = "";
 	if ( sceUserServiceGetUserName( user, name, sizeof( name ) ) == 0 && name[0] ) g_profile.userName = name;
 	ps4glLog( "caos: pad handle %d user %s", s_pad, g_profile.userName.c_str() );
@@ -1856,18 +1962,47 @@ static void LightBar( int team )
 	scePadSetLightBar( s_pad, &c );
 }
 
-static PadInput ReadPad()
+// the second controller: the first other user signed in on the console (press PS on the second
+// controller and choose a user or "Invitado"). Checked once a second.
+static void PollSecondPad()
+{
+	static int frames = 0;
+	if ( ++frames < 60 ) return;
+	frames = 0;
+	OrbisUserServiceLoginUserIdList list;
+	memset( &list, 0xFF, sizeof( list ) );
+	if ( sceUserServiceGetLoginUserIdList( &list ) != 0 ) return;
+	bool stillIn = false;
+	int32_t candidate = -1;
+	for ( int i = 0; i < ORBIS_USER_SERVICE_MAX_LOGIN_USERS; i++ )
+	{
+		int32_t u = list.userId[i];
+		if ( u < 0 || u == ORBIS_USER_SERVICE_USER_ID_SYSTEM || u == s_p1.user ) continue;
+		if ( u == s_p2.user ) stillIn = true;
+		if ( candidate < 0 ) candidate = u;
+	}
+	if ( s_p2.handle >= 0 && !stillIn ) { scePadClose( s_p2.handle ); s_p2 = PadState(); }
+	if ( s_p2.handle < 0 && candidate >= 0 )
+	{
+		int32_t h = scePadOpen( candidate, 0, 0, nullptr );
+		if ( h < 0 ) h = scePadGetHandle( candidate, 0, 0 );
+		if ( h >= 0 ) { s_p2.handle = h; s_p2.user = candidate; ps4glLog( "caos: second pad %d (user %d)", h, candidate ); }
+	}
+	g_pad2Connected = s_p2.handle >= 0;
+}
+
+static PadInput ReadPadState( PadState &ps )
 {
 	PadInput in;
-	if ( s_pad < 0 ) return in;
+	if ( ps.handle < 0 ) return in;
 	OrbisPadData d;
 	memset( &d, 0, sizeof( d ) );
-	if ( scePadReadState( s_pad, &d ) != 0 || !d.connected ) return in;
-	uint32_t b = d.buttons, pressed = b & ~s_prevButtons;
-	s_prevButtons = b;
+	if ( scePadReadState( ps.handle, &d ) != 0 || !d.connected ) return in;
+	uint32_t b = d.buttons, pressed = b & ~ps.prevButtons;
+	ps.prevButtons = b;
 	bool l2 = d.analogButtons.l2 > 90 || ( b & ORBIS_PAD_BUTTON_L2 ), r2 = d.analogButtons.r2 > 90 || ( b & ORBIS_PAD_BUTTON_R2 );
-	bool l2Edge = l2 && !s_prevL2, r2Edge = r2 && !s_prevR2;
-	s_prevL2 = l2; s_prevR2 = r2;
+	bool l2Edge = l2 && !ps.prevL2, r2Edge = r2 && !ps.prevR2;
+	ps.prevL2 = l2; ps.prevR2 = r2;
 	in.lx = Stick( d.leftStick.x ); in.ly = Stick( d.leftStick.y );
 	in.rx = Stick( d.rightStick.x ); in.ry = Stick( d.rightStick.y );
 	// in the match: □ shoot (hold to charge), ✕ pass, △ lob, R2 boost, L2 turbo, R1 magnet, L1 chaos, ○ switch player
@@ -1889,6 +2024,15 @@ static PadInput ReadPad()
 	in.l1 = ( pressed & ORBIS_PAD_BUTTON_L1 ) != 0;
 	in.r1 = ( pressed & ORBIS_PAD_BUTTON_R1 ) != 0;
 	return in;
+}
+
+static PadInput ReadPad() { return ReadPadState( s_p1 ); }
+
+static void LightBar2( int team )
+{
+	if ( s_p2.handle < 0 ) return;
+	OrbisPadColor c = team == TEAM_BLUE ? OrbisPadColor{ 30, 80, 255, 255 } : team == TEAM_RED ? OrbisPadColor{ 230, 30, 20, 255 } : OrbisPadColor{ 255, 190, 40, 255 };
+	scePadSetLightBar( s_p2.handle, &c );
 }
 
 static void Vibrate( uint8_t big, uint8_t small, int frames )
@@ -1930,8 +2074,10 @@ static void StartMatch( const MatchConfig &c )
 	g_fx.Clear();
 	s_inMatch = true;
 	s_camYaw = c.humanTeam == TEAM_RED ? -1.5708f : 1.5708f;
+	if ( s_game.human2 >= 0 && c.human2Team != c.humanTeam ) s_camYaw = 0;   // rivals: side view, fair for both
 	s_camPitch = 0.55f;
 	LightBar( c.humanTeam );
+	LightBar2( s_game.human2 >= 0 ? c.human2Team : -1 );
 }
 
 static void HandleEvents( const GameEvents &ev, float time )
@@ -2053,6 +2199,7 @@ int main()
 	BuildParking();
 	BuildMerida();
 	BuildPark();
+	BuildBolera();
 	BuildSportProps();
 	BuildModeProps();
 	BuildRooftop();
@@ -2073,7 +2220,9 @@ int main()
 	const float dt = 1.0f / 60.0f;
 	for ( ;; )
 	{
+		PollSecondPad();
 		PadInput in = ReadPad();
+		PadInput in2 = ReadPadState( s_p2 );
 		const Settings &st = g_profile.settings;
 		float camK = 0.5f + st.camSpeed * 0.35f;
 
@@ -2087,12 +2236,12 @@ int main()
 		}
 		else if ( mode == MODE_MATCH )
 		{
-			if ( in.options ) { g_menu.OpenPause(); g_menu.SetPauseInfo( &s_game ); mode = MODE_PAUSE; Vibrate( 0, 0, 0 ); }
+			if ( in.options || ( s_game.human2 >= 0 && in2.options ) ) { g_menu.OpenPause(); g_menu.SetPauseInfo( &s_game ); mode = MODE_PAUSE; Vibrate( 0, 0, 0 ); }
 			else
 			{
 				s_camYaw = WrapAngle( s_camYaw - ( st.invertX ? -in.rx : in.rx ) * 2.2f * camK * dt );
 				s_camPitch = Clampf( s_camPitch + ( st.invertY ? -in.ry : in.ry ) * 1.2f * camK * dt, 0.25f, 1.1f );
-				GameEvents ev = s_game.Update( in, dt, s_camYaw );
+				GameEvents ev = s_game.Update( in, dt, s_camYaw, s_game.human2 >= 0 ? &in2 : nullptr );
 				HandleEvents( ev, time );
 				if ( ev.ended ) { FinishMatch(); mode = MODE_RESULTS; Vibrate( 0, 0, 0 ); }
 			}
@@ -2139,12 +2288,25 @@ int main()
 		else
 		{
 			Vec3 want;
-			if ( s_game.human >= 0 ) want = LerpV( s_game.p[s_game.human].pos, s_game.ball.pos, 0.4f );
+			if ( s_game.human >= 0 )
+			{
+				Vec3 focus = s_game.NoBall() ? s_game.p[s_game.human].pos : s_game.ball.pos;
+				want = LerpV( s_game.p[s_game.human].pos, focus, 0.4f );
+				if ( s_game.human2 >= 0 )
+				{
+					const Vec3 &a = s_game.p[s_game.human].pos, &b = s_game.p[s_game.human2].pos;
+					want = s_game.NoBall() ? ( a + b ) * 0.5f : ( a + b + focus ) * ( 1.0f / 3.0f );
+				}
+				want.y = 0;
+			}
 			else want = s_game.ball.pos;
 			want.y = 0.9f;
 			s_camTarget = LerpV( s_camTarget, want, 0.08f );
 			Vec3 off( sinf( s_camYaw ) * cosf( s_camPitch ), sinf( s_camPitch ), cosf( s_camYaw ) * cosf( s_camPitch ) );
-			s_camPos = s_camTarget + off * 11.5f;
+			float camDist = 11.5f;
+			if ( s_game.human2 >= 0 && s_game.human >= 0 )
+				camDist = Clampf( 11.5f + Len2D( s_game.p[s_game.human].pos - s_game.p[s_game.human2].pos ) * 0.35f, 11.5f, 19.0f );
+			s_camPos = s_camTarget + off * camDist;
 		}
 		s_viewProj = Mul( Perspective( 0.95f, (float)SCREEN_W / SCREEN_H, 0.1f, 140.0f ), LookAt( s_camPos, s_camTarget, Vec3( 0, 1, 0 ) ) );
 

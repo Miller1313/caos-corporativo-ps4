@@ -91,11 +91,12 @@ const Achievement ACHIEVEMENTS[] = {
 const int ACHIEVEMENT_COUNT = sizeof( ACHIEVEMENTS ) / sizeof( ACHIEVEMENTS[0] );
 
 const int DAILY_REWARDS[7] = { 60, 90, 120, 160, 220, 300, 600 };
-const char *ARENA_NAMES[] = { "Oficina Central", "Azotea al Atardecer", "Sala de Servidores", "Cafetería", "Estacionamiento", "Plaza de Mérida", "Parque del Bosque" };
+const char *ARENA_NAMES[] = { "Oficina Central", "Azotea al Atardecer", "Sala de Servidores", "Cafetería", "Estacionamiento", "Plaza de Mérida", "Parque del Bosque", "Bolera Retro" };
 const char *ARENA_DESC[] = { "Cubículos, papeles y caos corporativo", "Sobre la ciudad, con el sol cayendo", "Noche de neón entre racks parpadeantes",
 							  "Mesas, café recién hecho y olor a pan", "Columnas, carros estacionados y luces frías", "Casas coloniales y la Sierra Nevada de fondo",
-							  "Pinos, senderos de tierra y un lago con nenúfares" };
-const int ARENA_TOTAL = 7;
+							  "Pinos, senderos de tierra y un lago con nenúfares",
+							  "Neón, arcades y bolos de los años 80" };
+const int ARENA_TOTAL = 8;
 
 static const char *SAVE_DIR = "/data/caos";
 static const char *SAVE_FILE = "/data/caos/perfil.txt";

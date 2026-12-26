@@ -1,5 +1,6 @@
 // Menus, pause, results and in-match HUD, driven by the DualShock 4.
 #pragma once
+extern bool g_pad2Connected;
 #include <string>
 #include <vector>
 #include <GLES2/gl2.h>
@@ -30,6 +31,7 @@ struct Tournament
 
 struct Menu
 {
+	int players = 0;   // 0 = solo, 1 = two players as rivals, 2 = two players on the same team
 	Screen screen = SCR_TITLE;
 	MatchConfig next;
 	int storyLevel = -1;

@@ -313,6 +313,7 @@ void Game::PlaceVolley( int team )
 	int server = team * PLAYERS_PER_TEAM + 1;
 	if ( !p[server].active ) server = team * PLAYERS_PER_TEAM;
 	if ( human >= 0 && p[human].team == team ) server = human;   // you serve when your team serves
+	else if ( human2 >= 0 && p[human2].team == team ) server = human2;
 	float s = team == TEAM_RED ? -1.0f : 1.0f;
 	p[server].pos = Vec3( s * ( FIELD_HALF_X - 0.8f ), 0, 0 );
 	holder = server;
@@ -477,7 +478,7 @@ void Game::UpdateVolleyBot( int idx, float dt, GameEvents &ev )
 		for ( int i = 0; i < PLAYER_COUNT; i++ )
 		{
 			if ( !p[i].active || p[i].team != pl.team || p[i].fallen || i == lastHitter ) continue;
-			if ( i == human ) continue;   // a bot never takes the ball from you... unless you are far
+			if ( p[i].human ) continue;   // a bot never takes the ball from you... unless you are far
 			float d = Len2D( p[i].pos - land );
 			if ( d < best ) { best = d; responder = i; }
 		}

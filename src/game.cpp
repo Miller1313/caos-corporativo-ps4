@@ -45,12 +45,15 @@ void Game::Start( const MatchConfig &c )
 	event = EV_NONE;
 	nextEvent = Frand( 22, 38 );
 	human = c.demo ? -1 : c.humanTeam * PLAYERS_PER_TEAM;
+	human2 = -1;
+	charge2 = 0;
+	if ( !c.demo && c.human2Team >= 0 ) human2 = c.human2Team * PLAYERS_PER_TEAM + ( c.human2Team == c.humanTeam ? 1 : 0 );
 	m_pendingKickoff = -1;
 	for ( int i = 0; i < PLAYER_COUNT; i++ )
 	{
 		p[i] = Player();
 		p[i].team = i < PLAYERS_PER_TEAM ? TEAM_RED : TEAM_BLUE;
-		p[i].human = i == human;
+		p[i].human = i == human || i == human2;
 	}
 	Kickoff( Frand( 0, 1 ) < 0.5f ? TEAM_RED : TEAM_BLUE );
 	phase = PH_COUNTDOWN;
@@ -579,7 +582,7 @@ void Game::Events( float dt, GameEvents &ev )
 	SetBanner( EVENT_NAMES[event], 2.2f );
 }
 
-GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput )
+GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput, const PadInput *in2 )
 {
 	GameEvents ev;
 	time += dt;
@@ -609,13 +612,36 @@ GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput )
 		}
 	}
 
+	HumanControl( in, dt, camYawForInput, ev );
+	if ( human2 >= 0 && in2 )
+	{
+		// the second controller uses the same code: swap who "the human" is for a moment
+		int h1 = human, t1 = cfg.humanTeam;
+		float c1 = charge;
+		human = human2; charge = charge2; cfg.humanTeam = cfg.human2Team;
+		HumanControl( *in2, dt, camYawForInput, ev );
+		human2 = human; charge2 = charge;
+		human = h1; charge = c1; cfg.humanTeam = t1;
+	}
+	for ( int i = 0; i < PLAYER_COUNT; i++ )
+		if ( !p[i].human && p[i].active && !p[i].fallen ) UpdateBot( i, dt, ev );
+
+	Physics( dt, ev );
+	CartPhysics( dt, ev );
+	Clock( dt, ev );
+	Events( dt, ev );
+	return ev;
+}
+
+void Game::HumanControl( const PadInput &in, float dt, float camYawForInput, GameEvents &ev )
+{
 	if ( human >= 0 && in.switchPlayer )
 	{
 		int base = cfg.humanTeam * PLAYERS_PER_TEAM, best = human;
 		float bd = 1e9f;
 		for ( int i = base; i < base + PLAYERS_PER_TEAM; i++ )
 		{
-			if ( i == human || !p[i].active ) continue;
+			if ( p[i].human || !p[i].active ) continue;
 			float d = Len2D( p[i].pos - ball.pos );
 			if ( d < bd ) { bd = d; best = i; }
 		}
@@ -681,12 +707,4 @@ GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput )
 		}
 		else charge = 0;
 	}
-	for ( int i = 0; i < PLAYER_COUNT; i++ )
-		if ( i != human && p[i].active && !p[i].fallen ) UpdateBot( i, dt, ev );
-
-	Physics( dt, ev );
-	CartPhysics( dt, ev );
-	Clock( dt, ev );
-	Events( dt, ev );
-	return ev;
 }

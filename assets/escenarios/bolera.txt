@@ -1,0 +1,97 @@
+# Bolera Retro — dónde va cada objeto (lo puedes editar tú).
+# Una línea por objeto:   modelo   x   z   giro   medida   alto|ancho   [sombra 1|0]   [subir]
+# Centro de la cancha = 0 0. x a lo largo, z a lo ancho (negativo = norte, donde están las pistas decorativas).
+# La bolera va de x -25,6 a 25,6 y de z -19 a 19. No pongas nada entre x -16..16 y z -10..10.
+# Paredes, neones, letrero CAOS BOWLING, pistas decorativas con sus máquinas y las palomitas los dibuja el juego.
+
+# ---- sofás frente a las pistas, con su mesita
+sofa_bolera  -14.0  -9.6     0   3.2  ancho
+mesa_cafe    -14.0  -7.9     0   0.8  ancho
+sofa_bolera   -7.0  -9.6     0   3.2  ancho
+mesa_cafe     -7.0  -7.9     0   0.8  ancho
+sofa_bolera    6.4  -9.6     0   3.2  ancho
+mesa_cafe      6.4  -7.9     0   0.8  ancho
+sofa_bolera   14.2  -9.6     0   3.2  ancho
+mesa_cafe     14.2  -7.9     0   0.8  ancho
+
+# ---- pinos en las pistas decorativas (6 por punta)
+pino_bolos   -19.90 -16.90     0   0.45 alto   0
+pino_bolos   -20.32 -17.07     0   0.45 alto   0
+pino_bolos   -20.32 -16.73     0   0.45 alto   0
+pino_bolos   -20.74 -17.24     0   0.45 alto   0
+pino_bolos   -20.74 -16.90     0   0.45 alto   0
+pino_bolos   -20.74 -16.56     0   0.45 alto   0
+pino_bolos    19.90 -16.90     0   0.45 alto   0
+pino_bolos    20.32 -17.07     0   0.45 alto   0
+pino_bolos    20.32 -16.73     0   0.45 alto   0
+pino_bolos    20.74 -17.24     0   0.45 alto   0
+pino_bolos    20.74 -16.90     0   0.45 alto   0
+pino_bolos    20.74 -16.56     0   0.45 alto   0
+pino_bolos   -19.90 -13.80     0   0.45 alto   0
+pino_bolos   -20.32 -13.97     0   0.45 alto   0
+pino_bolos   -20.32 -13.63     0   0.45 alto   0
+pino_bolos   -20.74 -14.14     0   0.45 alto   0
+pino_bolos   -20.74 -13.80     0   0.45 alto   0
+pino_bolos   -20.74 -13.46     0   0.45 alto   0
+pino_bolos    19.90 -13.80     0   0.45 alto   0
+pino_bolos    20.32 -13.97     0   0.45 alto   0
+pino_bolos    20.32 -13.63     0   0.45 alto   0
+pino_bolos    20.74 -14.14     0   0.45 alto   0
+pino_bolos    20.74 -13.80     0   0.45 alto   0
+pino_bolos    20.74 -13.46     0   0.45 alto   0
+
+# ---- pantallas de puntuación colgadas sobre las pistas
+pantalla_puntos -12.0 -16.9   0   1.2  alto   0   2.6
+pantalla_puntos -12.0 -13.8   0   1.2  alto   0   2.6
+pantalla_puntos  11.5 -16.9   0   1.2  alto   0   2.6
+pantalla_puntos  11.5 -13.8   0   1.2  alto   0   2.6
+
+# ---- arcades (oeste y suroeste) y billar
+arcade      -24.2   -4.9   -90   1.8  alto
+arcade      -24.2   -3.4   -90   1.8  alto
+arcade      -24.2   -1.9   -90   1.8  alto
+arcade      -24.2   -0.4   -90   1.8  alto
+arcade      -24.2    1.1   -90   1.8  alto
+arcade      -24.2    2.6   -90   1.8  alto
+arcade      -23.5   17.9     0   1.8  alto
+arcade      -22.3   17.9     0   1.8  alto
+arcade      -21.1   17.9     0   1.8  alto
+arcade      -19.9   17.9     0   1.8  alto
+billar      -19.3    7.8    90   2.6  ancho
+mesa_cafe   -19.6   -3.4     0   0.8  ancho
+mesa_cafe   -19.6    0.6     0   0.8  ancho
+banquito    -20.5   -3.4     0   0.8  alto
+banquito    -18.7   -3.4     0   0.8  alto
+banquito    -20.5    0.6     0   0.8  alto
+banquito    -18.7    0.6     0   0.8  alto
+
+# ---- barra con banquitos (este)
+barra        20.2   -1.9    90   1.1  alto
+barra        20.2    1.9    90   1.1  alto
+banquito     18.2  -4.40     0   0.8  alto
+banquito     18.2  -3.15     0   0.8  alto
+banquito     18.2  -1.90     0   0.8  alto
+banquito     18.2  -0.65     0   0.8  alto
+banquito     18.2   0.60     0   0.8  alto
+banquito     18.2   1.85     0   0.8  alto
+banquito     18.2   3.10     0   0.8  alto
+banquito     18.2   4.35     0   0.8  alto
+
+# ---- mostrador y estantes de zapatos, estantes de bolas (sur, junto a la entrada)
+mostrador_zapatos -9.2 12.2   0   4    ancho
+estante_zapatos -11.2 15.6    0   1.8  alto
+estante_zapatos  -9.6 15.6    0   1.8  alto
+estante_zapatos  -8.0 15.6    0   1.8  alto
+estante_bolas   8.1   12.4    0   2.2  ancho
+estante_bolas  12.8   12.4    0   2.2  ancho
+estante_bolas   7.3   15.8    0   2.2  ancho
+estante_bolas  12.3   15.8    0   2.2  ancho
+bola_bolos    10.4   13.6    0   0.22 alto
+bola_bolos    10.8   13.9    0   0.22 alto
+
+# ---- papeleras y plantas
+papelera    -17.9  -11.4     0   0.6  alto
+papelera     21.5  -11.4     0   0.6  alto
+papelera     17.0   16.8     0   0.6  alto
+planta_oficina -24.6 -11.4   0   1.7  alto
+planta_oficina  24.6  17.6  90   1.7  alto
