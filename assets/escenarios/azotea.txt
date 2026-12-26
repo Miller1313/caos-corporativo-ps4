@@ -78,3 +78,11 @@ edificio_1          -44    11      0   50   alto   0   -40
 edificio_4           44   -11      0   35   alto   0   -40
 edificio_2           52     8    270   43   alto   0   -40
 edificio_1           46    24     90   36   alto   0   -40
+
+# ---- objetos nuevos (tools/agregar_objetos.py)
+parrilla             -19.0   -15.2    98  1.10 alto
+parrilla              23.5    16.2    11  1.10 alto
+mesa_jardin          -16.2   -15.1   -82  1.60 ancho
+mesa_jardin           -0.8    11.8    11  1.60 ancho
+mesa_jardin            7.6   -16.3    80  1.60 ancho
+escalera_metal        19.2    16.9  -104  2.60 alto

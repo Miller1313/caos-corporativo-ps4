@@ -22,7 +22,10 @@ const char *DIFF_NAMES[DIFF_COUNT] = { "Fácil", "Normal", "Difícil" };
 
 const CharacterInfo CHARACTERS[] = {
 	{ "el_pasante", "El Pasante", 0 }, { "el_de_sistemas", "El de Sistemas", 2500 },
-	{ "el_capitan", "El Capitán", 3500 }, { "la_jefa", "La Jefa", 4000 }, { "trabajador", "El Trabajador", 3000 } };
+	{ "el_capitan", "El Capitán", 3500 }, { "la_jefa", "La Jefa", 4000 }, { "trabajador", "El Trabajador", 3000 },
+	{ "hombre_10", "El Mensajero", 2000 }, { "hombre_11", "El Contador", 2500 }, { "chica_10", "La Diseñadora", 3500 },
+	{ "hombre_12", "El Gerente", 4500 }, { "hombre_13", "El Vendedor Estrella", 4500 }, { "hombre_14", "El de Recursos Humanos", 4000 },
+	{ "soldado", "El Guardia de Seguridad", 5500 }, { "esqueleto", "El del Archivo Muerto", 7000 } };
 const int CHARACTER_COUNT = sizeof( CHARACTERS ) / sizeof( CHARACTERS[0] );
 
 const ChairInfo CHAIRS[] = {
@@ -32,7 +35,9 @@ const ChairInfo CHAIRS[] = {
 	{ "rosa", "Rosa Chicle", 2200, 0xff7eb6, 0xffffff, 0.5f, false, "Imposible no verte" },
 	{ "neon", "Gamer Neón", 3200, 0x0a0a12, 0x00e5ff, 0.6f, true, "Con luces que no sirven para nada" },
 	{ "cromo", "Cromo Total", 4500, 0xd6dde3, 0xffffff, 0.95f, false, "Brilla más que el piso de la oficina" },
-	{ "dorada", "Trono Dorado", 8000, 0xd4a017, 0xffe28a, 0.9f, false, "Solo para leyendas del caos corporativo" } };
+	{ "dorada", "Trono Dorado", 8000, 0xd4a017, 0xffe28a, 0.9f, false, "Solo para leyendas del caos corporativo" },
+	{ "silla_11", "Ejecutiva Pro", 2800, 0x20242b, 0x9aa3ad, 0.6f, false, "Respaldo alto y ruedas silenciosas" },
+	{ "silla_10", "Silla de Ruedas Turbo", 6000, 0x2a2f36, 0xc0c6cc, 0.9f, false, "Rápida, cromada y con estilo" } };
 const int CHAIR_COUNT = sizeof( CHAIRS ) / sizeof( CHAIRS[0] );
 
 const ShopItem GOALFX[] = {

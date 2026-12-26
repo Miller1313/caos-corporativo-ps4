@@ -88,3 +88,13 @@ bote_basura 26.4 -11.8   -90   1.8  ancho
 bote_basura 26.4  -9.2   -90   1.8  ancho
 bote_basura 26.8  -1.6   -90   1.8  ancho
 bote_basura -27.0  17.0   90   1.8  ancho
+
+# ---- objetos nuevos (tools/agregar_objetos.py)
+camioneta             17.2    11.5   -77  5.00 ancho
+camioneta            -21.7     3.8   194  5.00 ancho
+carrito_compras      -23.0    11.9   -90  1.00 alto
+carrito_compras        0.7    14.3    -8  1.00 alto
+carrito_compras       17.1     8.5   -81  1.00 alto
+bicicleta            -17.7    -4.8    98  1.70 ancho
+bicicleta              9.1    13.6   172  1.70 ancho
+bicicleta             25.0    18.6   -10  1.70 ancho

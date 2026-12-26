@@ -351,3 +351,32 @@ pantalla_pared    -27.00   -6.00     0  1.30 alto  0 2.00
 pantalla_pared     27.00   -6.00   180  1.30 alto  0 2.00
 pantalla_pared    -27.00    6.00     0  1.30 alto  0 2.00
 pantalla_pared     27.00    6.00   180  1.30 alto  0 2.00
+
+# ---- objetos nuevos (tools/agregar_objetos.py)
+nevera_bebidas       -12.5   -17.6   180  2.00 alto
+nevera_bebidas       -18.0   -17.7   180  2.00 alto
+nevera_bebidas        24.0   -17.7   180  2.00 alto
+servilletero        -24.99    3.65   143  0.15 alto 0 0.88
+plato_comida_1      -24.69    3.45   320  0.30 ancho 0 0.88
+plato_comida_1      -21.36    7.06   224  0.30 ancho 0 0.88
+servilletero        -24.92   -3.60    65  0.15 alto 0 0.88
+plato_comida_1      -24.62   -3.80   309  0.30 ancho 0 0.88
+plato_comida_1       17.90   -7.36    73  0.30 ancho 0 0.88
+servilletero         21.20    3.32   268  0.15 alto 0 0.88
+plato_comida_1       21.50    3.12   273  0.30 ancho 0 0.88
+plato_comida_1       21.63    6.93   217  0.30 ancho 0 0.88
+servilletero         18.06  -10.78   182  0.15 alto 0 0.88
+plato_comida_1       18.36  -10.98   268  0.30 ancho 0 0.88
+plato_comida_1       21.56   14.37    20  0.30 ancho 0 0.88
+servilletero        -21.58   -6.73   335  0.15 alto 0 0.88
+plato_comida_1      -21.28   -6.93   140  0.30 ancho 0 0.88
+plato_comida_1       25.17   -7.39   311  0.30 ancho 0 0.88
+servilletero         -4.15   16.40   143  0.15 alto 0 0.88
+plato_comida_1       -3.85   16.20   204  0.30 ancho 0 0.88
+plato_comida_1      -24.72   -7.30   308  0.30 ancho 0 0.88
+servilletero        -21.57    3.76    84  0.15 alto 0 0.88
+plato_comida_1      -21.27    3.56   347  0.30 ancho 0 0.88
+plato_comida_1      -25.09    7.05   218  0.30 ancho 0 0.88
+servilletero         17.64    3.74   268  0.15 alto 0 0.88
+plato_comida_1       17.94    3.54    88  0.30 ancho 0 0.88
+plato_comida_1      -21.42   10.61    56  0.30 ancho 0 0.88

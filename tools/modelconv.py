@@ -655,6 +655,30 @@ def main():
             name = os.path.splitext(os.path.basename(p))[0].lower().replace(" ", "_")
             w, h = convert_texture(p, os.path.join(DST, "tex_" + name + ".ctex"))
             print("  textura %-22s %dx%d" % (name, w, h))
+    # particle sprites (Kenney Particle Pack): one 1024 x 1024 atlas of 8 x 8 cells of 128 px,
+    # white shape -> alpha mask, tinted in the game. The order must match enum Sprite in src/fx.h.
+    cells = ["smoke_%02d" % i for i in range(1, 11)] + ["spark_%02d" % i for i in range(1, 8)] + ["flare_01", "light_01"] + \
+            ["star_%02d" % i for i in range(4, 8)] + ["dirt_02", "circle_05", "twirl_02", "scorch_01"] + ["trace_%02d" % i for i in range(1, 8)]
+    if glob.glob(os.path.join(SRC, "particulas", "*.png")):
+        atlas = Image.new("RGBA", (1024, 1024), (255, 255, 255, 0))
+        found = 0
+        for k, name in enumerate(cells):
+            p = os.path.join(SRC, "particulas", name + ".png")
+            if not os.path.exists(p):
+                continue
+            im = Image.open(p).convert("RGBA").resize((124, 124), Image.LANCZOS)
+            r, g, b, a = im.split()
+            lum = Image.merge("RGB", (r, g, b)).convert("L")
+            alpha = Image.eval(Image.merge("LA", (lum, a)).split()[0], lambda v: v)
+            mask = Image.new("L", im.size)
+            mask.putdata([la * aa // 255 for la, aa in zip(lum.getdata(), a.getdata())])
+            cell = Image.new("RGBA", (124, 124), (255, 255, 255, 0))
+            cell.putalpha(mask)
+            atlas.paste(cell, ((k % 8) * 128 + 2, (k // 8) * 128 + 2))
+            found += 1
+        with open(os.path.join(DST, "tex_particulas.ctex"), "wb") as f:
+            f.write(b"CTEX" + struct.pack("<II", 1024, 1024) + atlas.tobytes())
+        print("  particulas: atlas con %d de %d" % (found, len(cells)))
     chars, anims = [], []
     for sub, kind in (("personajes", "char"), ("sillas", "static"), ("objetos", "static"), ("animaciones", "anim")):
         for p in sorted(glob.glob(os.path.join(SRC, sub, "*"))):

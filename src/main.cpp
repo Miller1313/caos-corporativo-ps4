@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <vector>
 #include <string>
+#include <algorithm>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <orbis/libkernel.h>
@@ -62,6 +63,9 @@ struct SceneProgram
 struct ShadowProgram { GLuint prog; GLint aPos, aNormal, aUv, uLightMvp; };
 
 static SceneProgram s_scene;
+struct ParticleProgram { GLuint prog = 0; GLint aPos, aUv, aCol, uMvp, uTex; };
+static ParticleProgram s_partProg;
+static GLuint s_atlas = 0, s_partVbo[2] = { 0, 0 };
 static ShadowProgram s_shadowProg;
 static GLuint s_shadowFbo, s_shadowTex, s_shadowDepth;
 
@@ -111,6 +115,15 @@ static void CreatePrograms()
 	sh.aNormal = glGetAttribLocation( sh.prog, "a_normal" );
 	sh.aUv = glGetAttribLocation( sh.prog, "a_uv" );
 	sh.uLightMvp = glGetUniformLocation( sh.prog, "u_lightMvp" );
+
+	ParticleProgram &pp = s_partProg;
+	pp.prog = MakeProgram( g_particle_vert, sizeof( g_particle_vert ), g_particle_frag, sizeof( g_particle_frag ), "particle" );
+	pp.aPos = glGetAttribLocation( pp.prog, "a_pos" );
+	pp.aUv = glGetAttribLocation( pp.prog, "a_uv" );
+	pp.aCol = glGetAttribLocation( pp.prog, "a_col" );
+	pp.uMvp = glGetUniformLocation( pp.prog, "u_mvp" );
+	pp.uTex = glGetUniformLocation( pp.prog, "u_tex" );
+	glGenBuffers( 2, s_partVbo );
 
 }
 
@@ -1376,12 +1389,28 @@ static void BuildPlaya()
 				else if ( mRock ) PlaceProp( mRock, PropXf( mRock, x, z, Rnd( 0, 360 ), Rnd( 1.2f, 2.6f ), true ), true );
 			}
 		};
-		band( -35.0f, -29.0f, -9.0f, 22.0f, 34 );
-		band( 29.0f, 35.0f, -9.0f, 22.0f, 34 );
-		band( -29.0f, 29.0f, 17.0f, 23.0f, 46 );
+		band( -35.0f, -29.0f, -9.0f, 22.0f, 52 );
+		band( 29.0f, 35.0f, -9.0f, 22.0f, 52 );
+		band( -29.0f, 29.0f, 17.0f, 23.0f, 70 );
 		band( -42.0f, -35.0f, -6.0f, 28.0f, 12 );
 		band( 35.0f, 42.0f, -6.0f, 28.0f, 12 );
-		band( -40.0f, 40.0f, 23.0f, 32.0f, 26 );
+		band( -40.0f, 40.0f, 23.0f, 32.0f, 44 );
+		{	// loungers, umbrellas, kiosks, sand castles and coolers in the corners of the sand, outside the map
+			const Model *mUmb = GetProp( "sombrilla" ), *mLounge = GetProp( "tumbona" ), *mKiosk = GetProp( "kiosco" );
+			const Model *mCastle = GetProp( "castillo_arena" ), *mCooler = GetProp( "nevera_playa" );
+			for ( int s2 = -1; s2 <= 1; s2 += 2 )
+			{
+				for ( int k = 0; k < 3; k++ )
+				{
+					float x = s2 * ( 30.5f + k * 2.6f ), z = -10.0f + ( k % 2 ) * 1.2f;
+					if ( mUmb ) PlaceProp( mUmb, PropXf( mUmb, x, z + 1.2f, Rnd( 0, 360 ), 2.4f, false ), true );
+					if ( mLounge ) PlaceProp( mLounge, PropXf( mLounge, x, z, 90, 1.9f, true ), true );
+					if ( mCooler && k == 1 ) PlaceProp( mCooler, PropXf( mCooler, x + 0.9f, z - 0.6f, Rnd( 0, 360 ), 0.55f, true ), true );
+				}
+				if ( mCastle ) PlaceProp( mCastle, PropXf( mCastle, s2 * 31.5f, -7.2f, Rnd( 0, 360 ), 1.3f, true ), true );
+			}
+			if ( mKiosk ) { PlaceProp( mKiosk, PropXf( mKiosk, -33.0f, -6.0f, 60, 2.6f, true ), true ); PlaceProp( mKiosk, PropXf( mKiosk, 33.0f, -6.0f, -60, 2.6f, true ), true ); }
+		}
 		if ( mSurf )
 		{
 			PlaceProp( mSurf, PropXf( mSurf, -29.6f, -9.5f, 20, 2.1f, false ), true );
@@ -1524,8 +1553,8 @@ static void BuildCircuito()
 	}
 	FlushProps();
 	// parked cars and motorbikes: a car park in the middle and rows outside the circuit
-	static const char *CARS[4] = { "carro_1", "carro_2", "carro_3", "carro_4" };
-	static const float LEN[4] = { 4.3f, 4.6f, 4.8f, 3.2f };
+	static const char *CARS[6] = { "carro_1", "carro_2", "carro_3", "carro_4", "camioneta", "carro_clasico" };
+	static const float LEN[6] = { 4.3f, 4.6f, 4.8f, 3.2f, 5.0f, 4.4f };
 	s_rnd = 77;
 	int placed = 0;
 	auto park = [&]( float x, float z, float ang )
@@ -1533,7 +1562,7 @@ static void BuildCircuito()
 		if ( TrackDist( x, z ) < hw + 3.0f ) return;
 		float r = Rnd( 0, 1 );
 		if ( r < 0.2f ) { PlaceVehicle( "moto", x, z, ang, 2.0f ); return; }
-		int k = (int)Rnd( 0, 3.99f );
+		int k = (int)Rnd( 0, 5.99f );
 		PlaceVehicle( CARS[k], x, z, ang + ( Rnd( 0, 1 ) < 0.5f ? 0 : 3.14159f ), LEN[k] );
 		placed++;
 	};
@@ -1542,6 +1571,31 @@ static void BuildCircuito()
 	for ( int k = 0; k < 22; k++ ) park( -34.0f + k * 3.2f, -21.5f, 1.5708f );
 	for ( int k = 0; k < 22; k++ ) park( -34.0f + k * 3.2f, 21.8f, -1.5708f );
 	for ( int k = 0; k < 10; k++ ) { park( -35.5f, -14.0f + k * 3.2f, 0 ); park( 35.5f, -14.0f + k * 3.2f, 3.14159f ); }
+	// trucks and ambulances by the pit booth, stacks of tyres behind the walls, adverts along the straights
+	PlaceVehicle( "camion", -30.0f, -17.5f, 0, 8.0f );
+	PlaceVehicle( "ambulancia", -20.0f, 17.8f, 3.14159f, 5.6f );
+	PlaceVehicle( "camion", 28.0f, 18.0f, 3.14159f, 8.0f );
+	{
+		const Model *mTyres = GetProp( "llantas_pila" ), *mAd = GetProp( "valla_publicidad" );
+		int w = 0;
+		for ( const CircuitPiece &c : Circuito::Pieces() )
+		{
+			if ( c.kind != CK_WALL || ( w++ % 3 ) ) continue;
+			float nx = -sinf( c.ang ), nz = cosf( c.ang );
+			for ( int sgn = -1; sgn <= 1; sgn += 2 )
+			{
+				float x = c.x + nx * sgn * 1.1f, z = c.z + nz * sgn * 1.1f;
+				if ( mTyres && TrackDist( x, z ) > hw + 0.9f ) { PlaceProp( mTyres, PropXf( mTyres, x, z, Rnd( 0, 360 ), 1.1f, false ), true ); break; }
+			}
+		}
+		if ( mAd )
+			for ( int i = 0; i < n; i += 34 )
+			{
+				Vec3 a = T[i], dir = Norm( T[( i + 1 ) % n] - a ), side( -dir.z, 0, dir.x );
+				Vec3 p = a - side * ( hw + 4.2f );
+				if ( TrackDist( p.x, p.z ) > hw + 3.0f ) PlaceProp( mAd, PropXf( mAd, p.x, p.z, -atan2f( dir.z, dir.x ) * 57.3f, 4.0f, true ), true );
+			}
+	}
 	FlushProps();
 	{	// lights along the road, trees, the booth at the pit entrance
 		const Model *mLamp = GetProp( "poste_luces" ), *mTree = GetProp( "arbol_2" ), *mPine = GetProp( "pino_1" ), *mBooth = GetProp( "garita" );
@@ -1979,9 +2033,14 @@ static void DrawCharacter( int i, const Mat4 &model, bool shadowPass )
 
 static Vec3 HexColor( uint32_t h ) { return Vec3( ( ( h >> 16 ) & 255 ) / 255.0f, ( ( h >> 8 ) & 255 ) / 255.0f, ( h & 255 ) / 255.0f ); }
 
+struct PropMeshes;
+static const PropMeshes *ChairModel( int idx );
+static void DrawChairModel( const PropMeshes *pm, const Mat4 &m, bool shadowPass );
+
 static void DrawPlayers( const Game &g, bool shadowPass )
 {
 	const ChairInfo &styleMine = CHAIRS[ChairIndex( g_profile.chair )];
+	const PropMeshes *modelMine = ChairModel( ChairIndex( g_profile.chair ) );
 	for ( int i = 0; i < PLAYER_COUNT; i++ )
 	{
 		const Player &pl = g.p[i];
@@ -1993,9 +2052,13 @@ static void DrawPlayers( const Game &g, bool shadowPass )
 		bool hasModel = s_look[i].character >= 0;
 		bool mineStyle = i == g.human || ( i == g.human2 && g.cfg.chair2 >= 0 );
 		const ChairInfo &style = i == g.human2 && g.cfg.chair2 >= 0 && g.cfg.chair2 < CHAIR_COUNT ? CHAIRS[g.cfg.chair2] : styleMine;
+		// a downloaded chair (modelos/sillas) replaces the drawn one
+		const PropMeshes *cm = !mineStyle ? nullptr : i == g.human2 && g.cfg.chair2 >= 0 ? ChairModel( g.cfg.chair2 ) : i == g.human ? modelMine : nullptr;
+		if ( cm ) DrawChairModel( cm, m, shadowPass );
 		for ( const Part &p : s_chairParts )
 		{
 			if ( p.group != 0 && hasModel ) continue;
+			if ( p.group == 0 && cm ) continue;
 			if ( shadowPass ) { DrawShadow( p.mesh, m ); continue; }
 			Material mat = p.mat;
 			if ( mineStyle && p.style == 1 )
@@ -2066,6 +2129,25 @@ static const PropMeshes *BallModelMeshes( const char *name )
 	return cache.ok ? &cache : nullptr;
 }
 
+// chairs downloaded by the player (modelos/sillas/silla_xx.glb): they face +Z, the game's front is +X; about 1.05 m tall
+static const PropMeshes *ChairModel( int idx )
+{
+	if ( idx < 0 || idx >= CHAIR_COUNT || strncmp( CHAIRS[idx].id, "silla_", 6 ) ) return nullptr;
+	return BallModelMeshes( CHAIRS[idx].id );
+}
+
+static void DrawChairModel( const PropMeshes *pm, const Mat4 &m, bool shadowPass )
+{
+	float k = 1.05f / fmaxf( pm->size.y, 1e-4f );
+	Mat4 cm = Mul( m, Mul( RotY( 1.5708f ), Mul( Scale( k, k, k ), Translate( -pm->centre.x, -( pm->centre.y - pm->size.y * 0.5f ), -pm->centre.z ) ) ) );
+	const Vec3 one( 1, 1, 1 );
+	for ( size_t q = 0; q < pm->mesh.size(); q++ )
+	{
+		if ( shadowPass ) DrawShadow( pm->mesh[q], cm );
+		else DrawLit( pm->mesh[q], cm, pm->mat[q], one );
+	}
+}
+
 static Mat4 PinModel( const Pin &pn )
 {
 	if ( !pn.down || pn.fall <= 0 ) return Translate( pn.pos );
@@ -2126,12 +2208,146 @@ static void DrawModeProps( const Game &g, float time )
 }
 
 // ---------------------------------------------------------------- beach: traps, chests and what they do
-struct View { int x, w; Mat4 vp; Vec3 cam; int team; };
+struct View { int x, w; Mat4 vp; Vec3 cam; int team; Vec3 target; };
 static View s_views[2];
 static int s_viewCount = 1;
 static int s_viewTeam = -1;          // whose hidden traps can be seen in the view being drawn
 struct Boom { Vec3 at; float t = 99; };
 static Boom s_booms[8];
+
+// ---------------------------------------------------------------- soft particles (sprites from the atlas) and chair trails
+struct PVert { float x, y, z, u, v, r, g, b, a; };
+static std::vector<PVert> s_pvA, s_pvG;   // alpha-blended (smoke, dust, scorch) / additive (fire, sparks, flashes, trails)
+static Vec3 s_trailPts[2][20];
+static int s_trailN[2] = { 0, 0 };
+
+static void CellUv( int cell, float &u0, float &v0, float &u1, float &v1 )
+{
+	float cx = ( cell % 8 ) * 128.0f, cy = ( cell / 8 ) * 128.0f;
+	u0 = ( cx + 3 ) / 1024.0f; u1 = ( cx + 125 ) / 1024.0f;
+	v0 = ( cy + 3 ) / 1024.0f; v1 = ( cy + 125 ) / 1024.0f;
+}
+
+static void PushQuad( std::vector<PVert> &out, Vec3 c, Vec3 ax, Vec3 ay, int cell, const Vec3 &col, float a )
+{
+	float u0, v0, u1, v1;
+	CellUv( cell, u0, v0, u1, v1 );
+	Vec3 p00 = c - ax + ay, p10 = c + ax + ay, p01 = c - ax - ay, p11 = c + ax - ay;
+	PVert q[6] = { { p00.x, p00.y, p00.z, u0, v0, col.x, col.y, col.z, a }, { p01.x, p01.y, p01.z, u0, v1, col.x, col.y, col.z, a },
+				   { p10.x, p10.y, p10.z, u1, v0, col.x, col.y, col.z, a }, { p10.x, p10.y, p10.z, u1, v0, col.x, col.y, col.z, a },
+				   { p01.x, p01.y, p01.z, u0, v1, col.x, col.y, col.z, a }, { p11.x, p11.y, p11.z, u1, v1, col.x, col.y, col.z, a } };
+	out.insert( out.end(), q, q + 6 );
+}
+
+// a sprite facing the camera
+static void Billboard( std::vector<PVert> &out, Vec3 c, Vec3 right, Vec3 up, float size, float rot, int cell, const Vec3 &col, float a )
+{
+	float cs = cosf( rot ) * size * 0.5f, sn = sinf( rot ) * size * 0.5f;
+	PushQuad( out, c, right * cs + up * sn, up * cs - right * sn, cell, col, a );
+}
+
+// a sprite lying on the floor (burnt marks, shock waves, the magnet swirl)
+static void Decal( std::vector<PVert> &out, Vec3 c, float size, float rot, int cell, const Vec3 &col, float a )
+{
+	float cs = cosf( rot ) * size * 0.5f, sn = sinf( rot ) * size * 0.5f;
+	PushQuad( out, c, Vec3( cs, 0, sn ), Vec3( -sn, 0, cs ), cell, col, a );
+}
+
+static void FlushSprites( std::vector<PVert> &v, int slot, bool additive )
+{
+	if ( v.empty() ) return;
+	glBlendFunc( GL_SRC_ALPHA, additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA );
+	glBindBuffer( GL_ARRAY_BUFFER, s_partVbo[slot] );
+	glBufferData( GL_ARRAY_BUFFER, (GLsizeiptr)( v.size() * sizeof( PVert ) ), v.data(), GL_DYNAMIC_DRAW );
+	glEnableVertexAttribArray( s_partProg.aPos );
+	glVertexAttribPointer( s_partProg.aPos, 3, GL_FLOAT, GL_FALSE, sizeof( PVert ), (const void *)0 );
+	glEnableVertexAttribArray( s_partProg.aUv );
+	glVertexAttribPointer( s_partProg.aUv, 2, GL_FLOAT, GL_FALSE, sizeof( PVert ), (const void *)12 );
+	glEnableVertexAttribArray( s_partProg.aCol );
+	glVertexAttribPointer( s_partProg.aCol, 4, GL_FLOAT, GL_FALSE, sizeof( PVert ), (const void *)20 );
+	glDrawArrays( GL_TRIANGLES, 0, (GLsizei)v.size() );
+	glDisableVertexAttribArray( s_partProg.aCol );
+	v.clear();
+}
+
+// draws every sprite particle of 'fx' (plus the extras of a match when g is given) for the current camera
+static void DrawSprites( const Effects &fx, const Game *g, Vec3 cam, Vec3 target, float time )
+{
+	if ( !s_atlas || !s_partProg.prog ) return;
+	Vec3 fwd = Norm( target - cam ), right = Norm( Cross( fwd, Vec3( 0, 1, 0 ) ) ), up = Cross( right, fwd );
+	// smoke and dust are blended back to front
+	static std::vector<std::pair<float, int>> order;
+	order.clear();
+	for ( size_t i = 0; i < fx.parts.size(); i++ )
+	{
+		const Particle &q = fx.parts[i];
+		if ( q.sprite == SP_CHIP ) continue;
+		Vec3 d = q.pos - cam;
+		order.push_back( { -Dot( d, d ), (int)i } );
+	}
+	std::sort( order.begin(), order.end() );
+	for ( const auto &o : order )
+	{
+		const Particle &q = fx.parts[o.second];
+		float age = q.maxLife - q.life, t = Clampf( age / q.maxLife, 0, 1 );
+		float fade = Clampf( q.life / ( q.maxLife * 0.5f ), 0, 1 ) * Clampf( age / 0.06f, 0, 1 );
+		float size = q.size * ( 1.0f + q.grow * t );
+		float rot = q.spin * age + q.maxLife * 37.0f;
+		if ( q.glow ) Billboard( s_pvG, q.pos, right, up, size, rot, q.sprite, q.color * fade, q.alpha );
+		else Billboard( s_pvA, q.pos, right, up, size, rot, q.sprite, q.color, q.alpha * fade );
+	}
+	if ( g )
+	{
+		// burnt marks and shock waves of the mines
+		for ( const Boom &bm : s_booms )
+		{
+			if ( bm.t > 8 ) continue;
+			Decal( s_pvA, Vec3( bm.at.x, 0.02f, bm.at.z ), 3.4f, bm.at.x * 3, SP_SCORCH, Vec3( 0.08f, 0.06f, 0.05f ), 0.9f * Clampf( ( 8 - bm.t ) / 2, 0, 1 ) );
+			if ( bm.t < 0.6f ) Decal( s_pvG, Vec3( bm.at.x, 0.05f, bm.at.z ), 2 + bm.t * 30, 0, SP_LIGHT, Vec3( 1.0f, 0.7f, 0.35f ) * ( 1 - bm.t / 0.6f ), 1 );
+		}
+		for ( int i = 0; i < PLAYER_COUNT; i++ )
+		{
+			const Player &pl = g->p[i];
+			if ( !pl.active || pl.magnetT <= 0 ) continue;
+			Decal( s_pvG, Vec3( pl.pos.x, 0.04f, pl.pos.z ), 3.2f, -time * 5, SP_TWIRL, Vec3( 0.25f, 0.8f, 1.0f ), 1 );
+			Decal( s_pvG, Vec3( pl.pos.x, 0.05f, pl.pos.z ), 2.2f, time * 7, SP_TWIRL, Vec3( 0.4f, 0.9f, 1.0f ), 1 );
+		}
+		// ribbons behind the chairs of the real players (their trail from the shop)
+		for ( int h = 0; h < 2; h++ )
+		{
+			int n = s_trailN[h];
+			if ( n < 2 ) continue;
+			const char *st = g_profile.trail.c_str();
+			Vec3 col = !strcmp( st, "fuego" ) ? Vec3( 1.0f, 0.45f, 0.1f ) : !strcmp( st, "electrica" ) ? Vec3( 0.2f, 0.9f, 1.0f )
+					 : !strcmp( st, "chispas" ) ? Vec3( 1.0f, 0.8f, 0.3f ) : !strcmp( st, "humo" ) ? Vec3( 0.5f, 0.55f, 0.6f ) : Vec3( 1, 1, 1 );
+			bool rainbow = !strcmp( st, "arcoiris" );
+			for ( int k = 0; k + 1 < n; k++ )
+			{
+				Vec3 a = s_trailPts[h][k], b = s_trailPts[h][k + 1];
+				Vec3 seg = b - a;
+				if ( Len( seg ) < 0.01f ) continue;
+				Vec3 side = Norm( Cross( seg, cam - a ) ) * ( 0.32f * ( 1.0f - (float)k / n ) );
+				float f = 1.0f - (float)k / n;
+				Vec3 c = rainbow ? Vec3( 0.5f + 0.5f * sinf( k * 0.5f + time * 6 ), 0.5f + 0.5f * sinf( k * 0.5f + time * 6 + 2.1f ), 0.5f + 0.5f * sinf( k * 0.5f + time * 6 + 4.2f ) ) : col;
+				Vec3 m = ( a + b ) * 0.5f;
+				PushQuad( s_pvG, m + Vec3( 0, 0.25f, 0 ), side, seg * 0.55f, SP_TRACE + ( k + (int)( time * 20 ) ) % 7, c * f, 1 );
+			}
+		}
+	}
+	glUseProgram( s_partProg.prog );
+	glUniformMatrix4fv( s_partProg.uMvp, 1, GL_FALSE, s_viewProj.m );
+	glUniform1i( s_partProg.uTex, 0 );
+	glActiveTexture( GL_TEXTURE0 );
+	glBindTexture( GL_TEXTURE_2D, s_atlas );
+	glEnable( GL_BLEND );
+	glDepthMask( GL_FALSE );
+	FlushSprites( s_pvA, 0, false );
+	FlushSprites( s_pvG, 1, true );
+	glDepthMask( GL_TRUE );
+	glDisable( GL_BLEND );
+	glUseProgram( s_scene.prog );
+}
+
 
 // a downloaded object of the given largest size, centred at 'at' (or standing on the floor)
 static bool DrawPropAt( const char *name, const Mat4 &at, float size, bool ground )
@@ -2282,7 +2498,7 @@ static void DrawTraps( const Game &g, float time )
 	// explosions: the shock wave and the burnt mark they leave
 	for ( const Boom &bm : s_booms )
 	{
-		if ( bm.t > 8 ) continue;
+		if ( bm.t > 8 || s_atlas ) continue;
 		DrawLit( s_discMesh, Mul( Translate( bm.at.x, 0.012f, bm.at.z ), Scale( 1.5f, 1, 1.5f ) ), Mat( s_tex.white, Vec3( 0.13f, 0.11f, 0.09f ), 0, 4 ), one );
 		if ( bm.t < 0.45f )
 		{
@@ -2412,6 +2628,7 @@ static void RenderScene( const Game &g, float time )
 		// particles: small glowing chips, or round puffs (smoke, fire)
 		for ( const Particle &q : g_fx.parts )
 		{
+			if ( q.sprite != SP_CHIP && s_atlas ) continue;   // drawn as soft sprites below
 			float s = q.size * Clampf( q.life / ( q.maxLife * 0.3f ), 0, 1 );
 			if ( q.puff )
 			{
@@ -2422,6 +2639,7 @@ static void RenderScene( const Game &g, float time )
 			Mat4 m = Mul( Mul( Translate( q.pos ), RotY( q.spin * q.life ) ), Mul( RotX( q.spin * 0.7f * q.life ), Scale( s, s * 0.35f, s ) ) );
 			DrawLit( s_cubeMesh, m, Mat( s_tex.white, q.color, 0.3f, 20, q.glow ? 1.2f : 0.15f ), one );
 		}
+		DrawSprites( g_fx, &g, vw.cam, vw.target, time );
 	}
 	glDisable( GL_SCISSOR_TEST );
 	glViewport( 0, 0, SCREEN_W, SCREEN_H );
@@ -2524,9 +2742,12 @@ static void RenderArenaPreview( int arena, int sport, float time )
 static void DrawChairStyled( const Mat4 &m, int chairStyle, const Vec3 &seat, bool body )
 {
 	const ChairInfo &style = CHAIRS[chairStyle];
+	const PropMeshes *cm = ChairModel( chairStyle );
+	if ( cm ) DrawChairModel( cm, m, false );
 	for ( const Part &p : s_chairParts )
 	{
 		if ( p.group != 0 && !body ) continue;
+		if ( p.group == 0 && cm ) continue;
 		Material mat = p.mat;
 		if ( p.style == 1 ) { mat.color = HexColor( style.metal ); mat.shine = style.metalness; if ( style.glow ) mat.emissive = 0.6f; }
 		if ( p.style == 2 ) mat.color = HexColor( style.frame );
@@ -2613,10 +2834,12 @@ static void RenderPreview( PreviewKind kind, int index, float time )
 	s_pvFx.Update( 1.0f / 60.0f );
 	for ( const Particle &q : s_pvFx.parts )
 	{
+		if ( q.sprite != SP_CHIP && s_atlas ) continue;
 		float sz = q.size * Clampf( q.life / ( q.maxLife * 0.3f ), 0, 1 );
 		Mat4 m = Mul( Mul( Translate( q.pos ), RotY( q.spin * q.life ) ), Mul( RotX( q.spin * 0.7f * q.life ), Scale( sz, sz * 0.35f, sz ) ) );
 		DrawLit( s_cubeMesh, m, Mat( s_tex.white, q.color, 0.3f, 20, q.glow ? 1.2f : 0.15f ), one );
 	}
+	DrawSprites( s_pvFx, nullptr, s_camPos, at, time );
 	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
 	glViewport( 0, 0, SCREEN_W, SCREEN_H );
 	s_viewProj = saveVP; s_lightVP = saveL; s_camPos = saveCam;
@@ -3001,6 +3224,7 @@ int main()
 	CreateArenaPreviewTarget();
 	Loading( logo, 0.04f, "Texturas" );
 	s_tex.Create();
+	s_atlas = LoadTexFile( "particulas" );
 	struct { void ( *fn )(); const char *name; } steps[] = {
 		{ BuildArena, "Oficina Central" }, { BuildCafe, "Cafetería" }, { BuildParking, "Estacionamiento" }, { BuildMerida, "Plaza de Mérida" },
 		{ BuildPark, "Parque del Bosque" }, { BuildBolera, "Bolera Retro" }, { BuildPlaya, "Playa Caribe" }, { BuildCircuito, "Circuito Urbano" },
@@ -3089,6 +3313,25 @@ int main()
 				const Player &me = s_game.p[s_game.human];
 				if ( Len2D( me.vel ) > 3.0f && ( (int)( time * 60 ) % 2 == 0 ) ) g_fx.Trail( g_profile.trail.c_str(), me.pos, time );
 			}
+			// ribbon behind the chair: last positions of each real player while moving fast
+			for ( int h = 0; h < 2; h++ )
+			{
+				int who = h == 0 ? s_game.human : s_game.human2;
+				bool on = who >= 0 && s_inMatch && strcmp( g_profile.trail.c_str(), "ninguna" ) && strcmp( g_profile.trail.c_str(), "humo" );
+				if ( on && Len2D( s_game.p[who].vel ) > 3.0f )
+				{
+					Vec3 p = s_game.p[who].pos;
+					p.y = s_game.p[who].pos.y;
+					if ( s_trailN[h] == 0 || Len( p - s_trailPts[h][0] ) > 0.3f )
+					{
+						for ( int k = 19; k > 0; k-- ) s_trailPts[h][k] = s_trailPts[h][k - 1];
+						s_trailPts[h][0] = p;
+						if ( s_trailN[h] < 20 ) s_trailN[h]++;
+					}
+					else s_trailPts[h][0] = p;
+				}
+				else if ( s_trailN[h] > 0 && ( (int)( time * 60 ) % 2 == 0 ) ) s_trailN[h]--;
+			}
 			if ( s_game.specialFrom >= 0 && s_game.time - s_game.specialAt < 1.5f ) g_fx.Fire( s_game.ball.pos );
 			if ( s_game.BigMap() )
 			{
@@ -3138,7 +3381,7 @@ int main()
 			Vec3 off( sinf( s_camYaw ) * 0.9f, 0.42f, cosf( s_camYaw ) * 0.9f );
 			s_camPos = s_camTarget + off * ( s_game.RaceMap() ? 32.0f : s_game.BigMap() ? 24.0f : 15.0f );
 			s_viewProj = Mul( Perspective( 0.95f, (float)SCREEN_W / SCREEN_H, 0.1f, 160.0f ), LookAt( s_camPos, s_camTarget, Vec3( 0, 1, 0 ) ) );
-			s_views[0] = View{ 0, SCREEN_W, s_viewProj, s_camPos, -1 };
+			s_views[0] = View{ 0, SCREEN_W, s_viewProj, s_camPos, -1, s_camTarget };
 			s_viewCount = 1;
 		}
 		else if ( split )
@@ -3154,7 +3397,7 @@ int main()
 				Vec3 off( sinf( yaw ) * cosf( pitch ), sinf( pitch ), cosf( yaw ) * cosf( pitch ) );
 				Vec3 eye = tg + off * 8.5f + shakeOf( h );
 				Mat4 vp = Mul( Perspective( 1.05f, ( SCREEN_W * 0.5f ) / SCREEN_H, 0.1f, 140.0f ), LookAt( eye, tg, Vec3( 0, 1, 0 ) ) );
-				s_views[h] = View{ h * ( SCREEN_W / 2 ), SCREEN_W / 2, vp, eye, pl.team };
+				s_views[h] = View{ h * ( SCREEN_W / 2 ), SCREEN_W / 2, vp, eye, pl.team, tg };
 			}
 			s_viewCount = 2;
 			s_viewProj = s_views[0].vp;
@@ -3183,7 +3426,7 @@ int main()
 				camDist = Clampf( 11.5f + Len2D( s_game.p[s_game.human].pos - s_game.p[s_game.human2].pos ) * 0.35f, 11.5f, 19.0f );
 			s_camPos = s_camTarget + off * camDist + shakeOf( 0 );
 			s_viewProj = Mul( Perspective( 0.95f, (float)SCREEN_W / SCREEN_H, 0.1f, 140.0f ), LookAt( s_camPos, s_camTarget, Vec3( 0, 1, 0 ) ) );
-			s_views[0] = View{ 0, SCREEN_W, s_viewProj, s_camPos, s_game.human >= 0 ? s_game.cfg.humanTeam : -1 };
+			s_views[0] = View{ 0, SCREEN_W, s_viewProj, s_camPos, s_game.human >= 0 ? s_game.cfg.humanTeam : -1, s_camTarget };
 			s_viewCount = 1;
 		}
 
