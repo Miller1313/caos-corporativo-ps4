@@ -1,0 +1,142 @@
+=====================================================================
+  CAOS CORPORATIVO PS4 - CÓMO ACTIVAR EL ONLINE (lo que haces tú)
+=====================================================================
+
+Ya está hecho (no tienes que tocar código):
+  - El botón ONLINE del menú funciona: busca una partida pública.
+  - Se juntan hasta 6 jugadores. Si en 20 segundos no se llena,
+    los bots ocupan los puestos vacíos y la partida empieza.
+  - El deporte y el escenario se eligen al azar en cada partida.
+  - Si alguien se desconecta, un bot toma su lugar.
+  - Si alguien tiene una versión vieja del juego, le sale
+    "Descarga e instala la última versión".
+  - El servidor se actualiza SOLO cada 10 minutos desde GitHub
+    (cuando no hay nadie jugando). Si cambias el juego, no tienes
+    que tocar el servidor.
+
+Lo único que falta es: 1) crear el servidor en Oracle y
+2) poner su IP en el juego. Todo se puede hacer desde el teléfono.
+
+---------------------------------------------------------------------
+PASO 1. Crear la cuenta de Oracle Cloud (gratis)
+---------------------------------------------------------------------
+1. Entra a: https://www.oracle.com/cloud/free/
+2. "Comenzar gratis". Llena tus datos. Pide tarjeta solo para
+   verificar (no cobra mientras uses lo "Always Free").
+3. REGIÓN DE INICIO (Home Region): elige la más cercana a Venezuela.
+   Recomendado: "US East (Ashburn)" o "Colombia Central (Bogotá)"
+   si aparece. OJO: la región NO se puede cambiar después.
+
+---------------------------------------------------------------------
+PASO 2. Crear la máquina (el servidor)
+---------------------------------------------------------------------
+1. En el panel de Oracle: menú ☰ -> "Compute" -> "Instances"
+   -> "Create instance".
+2. Name: caos-servidor
+3. "Image and shape" -> "Edit":
+     - Image: "Canonical Ubuntu" (24.04 o 22.04)
+     - Shape: "Change shape" -> "Ampere" -> VM.Standard.A1.Flex
+       OCPU: 1 o 2     Memoria: 6 GB
+       (dice "Always Free-eligible": eso es lo gratis)
+4. "Add SSH keys": elige "Generate a key pair for me" y presiona
+   "Save private key" (guárdala por si acaso, no se la des a nadie).
+5. MUY IMPORTANTE - instala el servidor solo:
+   Baja hasta "Show advanced options" -> pestaña "Management" ->
+   "Initialization script" -> "Paste cloud-init script" y pega
+   EXACTAMENTE estas 3 líneas:
+
+#!/bin/bash
+curl -fsSL https://raw.githubusercontent.com/Miller1313/caos-corporativo-ps4/main/server/instalar.sh -o /root/instalar.sh
+bash /root/instalar.sh > /var/log/caos-instalar.log 2>&1
+
+6. Presiona "Create". Espera que diga "RUNNING" (verde).
+   Si sale error "Out of capacity" (pasa mucho con lo gratis):
+   espera unos minutos y vuelve a intentar, o cambia el
+   "Availability domain" (AD-1, AD-2, AD-3).
+7. Anota la "Public IP address" que aparece (ej: 129.80.12.34).
+8. Espera unos 5-10 minutos: la máquina se instala sola.
+
+---------------------------------------------------------------------
+PASO 3. Abrir el puerto del juego en Oracle (UDP 7777)
+---------------------------------------------------------------------
+1. En la página de tu instancia, en "Primary VNIC", toca el enlace
+   de la "Subnet".
+2. "Security Lists" -> toca la que dice "Default Security List...".
+3. "Add Ingress Rules" y llena:
+     Source CIDR:            0.0.0.0/0
+     IP Protocol:            UDP
+     Destination Port Range: 7777
+     Description:            Caos online
+4. "Add Ingress Rules". Listo.
+   (El firewall interno de Ubuntu ya lo abre el script solo.)
+
+---------------------------------------------------------------------
+PASO 4. Poner la IP en el juego (desde el teléfono, en GitHub)
+---------------------------------------------------------------------
+1. Abre: https://github.com/Miller1313/caos-corporativo-ps4
+2. Entra a la carpeta "assets" -> archivo "online.txt".
+3. Toca el lápiz (Edit) y cambia la línea PON_AQUI_LA_IP por tu IP.
+   Ejemplo, la última línea queda así:
+       129.80.12.34
+4. "Commit changes". GitHub compila el .pkg nuevo solo
+   (tarda unos 15-25 min). Descárgalo en "Releases" como siempre
+   e instálalo en la PS4.
+   TODOS los que jueguen deben instalar ESE mismo .pkg.
+
+Truco para probar sin recompilar: en la PS4, con el FTP de GoldHEN,
+crea el archivo /data/caos/online.txt con la IP adentro. Ese archivo
+tiene prioridad sobre el que trae el juego.
+
+---------------------------------------------------------------------
+PASO 5. ¡Jugar!
+---------------------------------------------------------------------
+- Menú principal -> ONLINE. Sale "Buscando partida pública".
+- Con O cancelas. En la partida, OPTIONS -> "¿Salir?" (X sale,
+  un bot toma tu lugar).
+- Para probarlo con tu hermano: los dos entran a ONLINE casi al
+  mismo tiempo y caen en la misma partida.
+
+---------------------------------------------------------------------
+SI ALGO FALLA (mensajes en la PS4)
+---------------------------------------------------------------------
+"Falta la dirección del servidor"
+    -> No cambiaste PON_AQUI_LA_IP en assets/online.txt (Paso 4),
+       o instalaste un .pkg viejo.
+"El servidor no responde"
+    -> Revisa el Paso 3 (puerto UDP 7777), que la instancia esté
+       RUNNING, y espera los 10 min de instalación del Paso 2.
+"Tu versión del juego no es la misma del servidor"
+    -> Instala el último .pkg de Releases. (El servidor se actualiza
+       solo en máximo 10 min después de cada cambio.)
+
+Ver si el servidor está vivo (opcional): en Oracle, en tu instancia,
+"Cloud Shell" o "Console connection", y escribe:
+    sudo systemctl status caos        (debe decir "active (running)")
+    sudo journalctl -u caos -n 30     (últimas partidas, jugadores y KB/s)
+    cat /var/log/caos-instalar.log    (si la instalación falló)
+
+---------------------------------------------------------------------
+LÍMITES DE LO GRATIS (para que sepas)
+---------------------------------------------------------------------
+- Oracle da 10 TB al mes de salida. Una partida llena (6 personas)
+  usa ~150 KB/s => alcanza para unas 25 partidas llenas al mismo
+  tiempo, día y noche, todo el mes (unas 150 personas siempre
+  conectadas). Con horas pico normales, caben muchas más personas.
+- Oracle puede APAGAR máquinas gratis que casi no se usan durante
+  7 días. Para evitarlo: en Oracle -> "Billing" -> "Upgrade to
+  Pay As You Go". Sigue siendo gratis mientras no pases los límites
+  "Always Free", y ya no te apagan la máquina. (Pon una alerta de
+  presupuesto de $1 en "Budgets" para estar tranquilo.)
+- El ping depende de la distancia: Ashburn/Bogotá dan ~60-120 ms
+  desde Venezuela. Se juega bien, pero tu silla responde con ese
+  pequeño retraso.
+- Si un día se llena, se puede crear un segundo servidor igual
+  en otra región (mismo script del Paso 2).
+
+---------------------------------------------------------------------
+CUANDO SUBAS ANIMACIONES O CAMBIOS AL JUEGO
+---------------------------------------------------------------------
+Los cambios que afectan la partida necesitan que TODOS actualicen
+el .pkg (el juego avisa solo). Si en el futuro alguien cambia las
+reglas del juego, debe subir el número NET_VERSION en
+src/net_proto.h para que las versiones viejas reciban el aviso.
