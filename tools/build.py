@@ -21,7 +21,7 @@ TITLE_ID = "CAOS00001"
 LABEL = "CAOSCORPORATIVO"
 VERSION = os.environ.get("CAOS_VERSION", "00.01")
 LIBS = ["-lc", "-lkernel", "-lc++", "-lSceSysmodule", "-lSceSystemService", "-lSceVideoOut",
-        "-lSceGnmDriver", "-lScePad", "-lSceUserService"]
+        "-lSceGnmDriver", "-lScePad", "-lSceUserService", "-lSceNet"]
 
 
 def tool(name):
@@ -67,7 +67,7 @@ def main():
     compile_shaders(gen)
 
     print("2. code")
-    base = ["--target=x86_64-pc-freebsd12-elf", "-fPIC", "-funwind-tables", "-O2", "-D_GNU_SOURCE",
+    base = ["--target=x86_64-pc-freebsd12-elf", "-fPIC", "-funwind-tables", "-O2", "-D_GNU_SOURCE", "-DCAOS_PS4",
             "-isysroot", tc, "-isystem", os.path.join(tc, "include"),
             "-I", os.path.join(PS4GL, "include"), "-I", os.path.join(PS4GL, "src"), "-I", gen,
             "-I", os.path.join(ROOT, "src")]

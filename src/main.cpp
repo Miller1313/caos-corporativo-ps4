@@ -23,6 +23,7 @@
 #include "profile.h"
 #include "playa.h"
 #include "circuito.h"
+#include "net_client.h"
 
 static const int SCREEN_W = 1920, SCREEN_H = 1080, SHADOW_SIZE = 2048;
 
@@ -1949,6 +1950,7 @@ static void LoadCharacters()
 }
 
 // who sits in each chair: you get your character, the rest are mixed
+static char s_netNames[PLAYER_COUNT][16];
 static void AssignCharacters( const Game &g )
 {
 	int mine = CharacterIndex( g_profile.character );
@@ -1957,6 +1959,7 @@ static void AssignCharacters( const Game &g )
 	{
 		int c;
 		if ( i == g.human ) c = mine;
+		else if ( g.cfg.online && g.cfg.netChar[i] >= 0 && g.cfg.netChar[i] < CHARACTER_COUNT ) c = g.cfg.netChar[i];
 		else if ( i == g.human2 && g.cfg.char2 >= 0 && g.cfg.char2 < CHARACTER_COUNT ) c = g.cfg.char2;
 		else
 		{
@@ -1972,6 +1975,9 @@ static void AssignCharacters( const Game &g )
 		s_names[i] = CHARACTERS[c].name;
 	}
 	if ( g.human2 >= 0 ) s_names[g.human2] = "Jugador 2";
+	if ( g.cfg.online )
+		for ( int i = 0; i < PLAYER_COUNT; i++ )
+			if ( g.cfg.netChar[i] >= 0 && i != g.human && s_netNames[i][0] ) s_names[i] = s_netNames[i];
 }
 
 static void DrawShadowOnly( const Mesh &m, const Mat4 &model ) { DrawShadow( m, model ); }
@@ -2050,10 +2056,12 @@ static void DrawPlayers( const Game &g, bool shadowPass )
 		else if ( pl.airT > 0 ) tilt = RotX( sinf( ( 1.0f - pl.airT ) * 3.14159f ) * 1.1f );
 		Mat4 m = Mul( PlayerModel( pl ), tilt );
 		bool hasModel = s_look[i].character >= 0;
-		bool mineStyle = i == g.human || ( i == g.human2 && g.cfg.chair2 >= 0 );
-		const ChairInfo &style = i == g.human2 && g.cfg.chair2 >= 0 && g.cfg.chair2 < CHAIR_COUNT ? CHAIRS[g.cfg.chair2] : styleMine;
+		// online: the other real players show the chair they picked
+		int netCh = g.cfg.online && i != g.human && g.cfg.netChair[i] >= 0 && g.cfg.netChair[i] < CHAIR_COUNT ? g.cfg.netChair[i] : -1;
+		bool mineStyle = i == g.human || ( i == g.human2 && g.cfg.chair2 >= 0 ) || netCh >= 0;
+		const ChairInfo &style = netCh >= 0 ? CHAIRS[netCh] : i == g.human2 && g.cfg.chair2 >= 0 && g.cfg.chair2 < CHAIR_COUNT ? CHAIRS[g.cfg.chair2] : styleMine;
 		// a downloaded chair (modelos/sillas) replaces the drawn one
-		const PropMeshes *cm = !mineStyle ? nullptr : i == g.human2 && g.cfg.chair2 >= 0 ? ChairModel( g.cfg.chair2 ) : i == g.human ? modelMine : nullptr;
+		const PropMeshes *cm = !mineStyle ? nullptr : netCh >= 0 ? ChairModel( netCh ) : i == g.human2 && g.cfg.chair2 >= 0 ? ChairModel( g.cfg.chair2 ) : i == g.human ? modelMine : nullptr;
 		if ( cm ) DrawChairModel( cm, m, shadowPass );
 		for ( const Part &p : s_chairParts )
 		{
@@ -3162,6 +3170,105 @@ static void FinishMatch()
 	g_menu.ShowResults( g, rw, storyReward, s_names );
 }
 
+// ---------------------------------------------------------------- online
+static bool s_online = false;         // the match on screen comes from the server
+static bool s_onlineResults = false;  // the results screen is of an online match
+static bool s_onlineAsk = false;      // "leave the online match?" window
+static int s_onlineSlot = -1;
+
+static void BeginOnline()
+{
+	Online::Begin( CharacterIndex( g_profile.character ), ChairIndex( g_profile.chair ), g_profile.userName.c_str() );
+}
+
+static void StartOnline( const MatchConfig &c, int slot )
+{
+	s_game.Start( c );
+	s_game.human = slot;
+	s_game.cfg.humanTeam = s_game.p[slot].team;
+	s_onlineSlot = slot;
+	s_online = true;
+	s_onlineAsk = false;
+	AssignCharacters( s_game );
+	g_fx.Clear();
+	s_inMatch = true;
+	s_camYaw = s_game.cfg.humanTeam == TEAM_RED ? -1.5708f : 1.5708f;
+	s_camPitch = 0.55f;
+	s_camTarget = s_game.p[slot].pos;
+	for ( Boom &b : s_booms ) b.t = 99;
+	s_shake[0] = s_shake[1] = 0;
+	LightBar( s_game.cfg.humanTeam );
+	LightBar2( -1 );
+}
+
+// between two states from the server the things keep moving, so it looks smooth
+static void OnlineCoast( Game &g, float dt )
+{
+	g.time += dt;
+	if ( g.bannerT > 0 ) g.bannerT -= dt;
+	if ( g.phase != PH_PLAYING ) return;
+	for ( int i = 0; i < PLAYER_COUNT; i++ )
+	{
+		Player &pl = g.p[i];
+		if ( pl.active && !pl.fallen ) { pl.pos.x += pl.vel.x * dt; pl.pos.z += pl.vel.z * dt; }
+	}
+	if ( g.holder < 0 ) g.ball.pos += g.ball.vel * dt;
+}
+
+static void DrawOnlineLobby( float time )
+{
+	UI &u = g_ui;
+	const Online::Status &st = Online::Get();
+	u.Rect( 0, 0, 1920, 1080, Col( 0, 0, 0, 0.7f ) );
+	float x = 510, y = 250, w = 900, h = 560;
+	u.Shadow( x, y, w, h, 30, 0.6f );
+	u.RoundV( x, y, w, h, 28, Col( 0.09f, 0.1f, 0.16f, 0.97f ), Col( 0.04f, 0.05f, 0.08f, 0.97f ) );
+	u.RectH( x + 40, y + 96, w - 80, 4, C::Cyan.Alpha( 0 ), C::Cyan );
+	u.Text( x + w / 2, y + 74, 54, C::White, "ONLINE", CENTER, DISPLAY );
+	float cx = x + w / 2, cy = y + 230;
+	if ( st.state == Online::FAILED )
+	{
+		u.Circle( cx, cy, 64, C::Circle.Alpha( 0.15f ) );
+		u.Text( cx, cy + 26, 80, C::Circle, "!", CENTER, DISPLAY );
+		u.Text( cx, y + 360, 30, C::White, "No se pudo jugar online", CENTER, DISPLAY );
+		u.Text( cx, y + 405, 22, C::Grey, st.error, CENTER );
+		if ( st.server[0] ) u.Textf( cx, y + 445, 18, C::Dim, CENTER, BODY, "Servidor: %s", st.server );
+		u.Button( BTN_CROSS, cx - 60, y + 505, 30 );
+		u.Text( cx - 32, y + 515, 22, C::White, "VOLVER" );
+		return;
+	}
+	// spinner
+	u.Ring( cx, cy, 70, 8, 0, 1, Col( 1, 1, 1, 0.08f ) );
+	float a = fmodf( time * 0.8f, 1.0f );
+	u.Ring( cx, cy, 70, 8, a, a + 0.28f, C::Cyan );
+	u.Ring( cx, cy, 50, 6, 1.0f - a, 1.0f - a + 0.18f, C::Accent );
+	bool connected = st.online > 0;
+	u.Text( cx, y + 360, 32, C::White, connected ? "Buscando partida pública" : "Conectando con el servidor...", CENTER, DISPLAY );
+	if ( connected )
+	{
+		u.Textf( cx, y + 410, 26, C::Accent, CENTER, DISPLAY, "%d / 6 JUGADORES EN LA SALA", st.queued > 6 ? 6 : st.queued );
+		u.Textf( cx, y + 450, 22, C::Grey, CENTER, BODY, st.secondsLeft > 0 ? "Empieza en %d s (los bots llenan los puestos vacíos)" : "¡Empezando!", st.secondsLeft );
+		u.Textf( cx, y + 485, 18, C::Dim, CENTER, BODY, "%d conectados  ·  %d partidas en juego", st.online, st.matches );
+	}
+	else u.Textf( cx, y + 420, 18, C::Dim, CENTER, BODY, "Servidor: %s", st.server );
+	u.Button( BTN_CIRCLE, cx - 60, y + 525, 28 );
+	u.Text( cx - 34, y + 534, 22, C::White, "CANCELAR" );
+}
+
+static void DrawOnlineAsk()
+{
+	UI &u = g_ui;
+	u.Rect( 0, 0, 1920, 1080, Col( 0, 0, 0, 0.55f ) );
+	float x = 610, y = 380, w = 700, h = 300;
+	u.RoundV( x, y, w, h, 24, Col( 0.09f, 0.1f, 0.16f, 0.97f ), Col( 0.04f, 0.05f, 0.08f, 0.97f ) );
+	u.Text( x + w / 2, y + 80, 40, C::White, "¿SALIR DE LA PARTIDA?", CENTER, DISPLAY );
+	u.Text( x + w / 2, y + 130, 22, C::Grey, "La partida online sigue: un bot toma tu lugar", CENTER );
+	u.Button( BTN_CROSS, x + 180, y + 220, 28 );
+	u.Text( x + 206, y + 229, 22, C::White, "SALIR" );
+	u.Button( BTN_CIRCLE, x + 420, y + 220, 28 );
+	u.Text( x + 446, y + 229, 22, C::White, "SEGUIR" );
+}
+
 // ---------------------------------------------------------------- loading screen
 // shown while the scenery, models and textures load (the first start takes a while)
 static void Loading( GLuint logo, float frac, const char *what )
@@ -3204,7 +3311,7 @@ static void Loading( GLuint logo, float frac, const char *what )
 }
 
 // ---------------------------------------------------------------- main
-enum AppMode { MODE_MENU, MODE_MATCH, MODE_PAUSE, MODE_RESULTS };
+enum AppMode { MODE_MENU, MODE_MATCH, MODE_PAUSE, MODE_RESULTS, MODE_ONLINE_WAIT };
 
 int main()
 {
@@ -3264,7 +3371,62 @@ int main()
 			PadInput none;
 			GameEvents ev = s_game.Update( none, dt, s_camYaw );
 			HandleEvents( ev, time );
-			if ( a == ACT_START ) { StartMatch( g_menu.next ); mode = MODE_MATCH; }
+			if ( a == ACT_START ) { s_online = false; StartMatch( g_menu.next ); mode = MODE_MATCH; }
+			if ( a == ACT_ONLINE ) { BeginOnline(); mode = MODE_ONLINE_WAIT; }
+		}
+		else if ( mode == MODE_ONLINE_WAIT )
+		{
+			// public queue: the menu background keeps playing behind the window
+			PadInput none;
+			GameEvents ev = s_game.Update( none, dt, s_camYaw );
+			HandleEvents( ev, time );
+			Online::Pump( dt );
+			const Online::Status &ost = Online::Get();
+			MatchConfig oc;
+			int slot = -1;
+			if ( ost.state == Online::FAILED ) { if ( in.accept || in.back ) { Online::Leave(); g_menu.BackToHome(); mode = MODE_MENU; } }
+			else if ( in.back ) { Online::Leave(); g_menu.BackToHome(); mode = MODE_MENU; }
+			else if ( Online::TakeStart( oc, slot, s_netNames ) ) { StartOnline( oc, slot ); mode = MODE_MATCH; }
+		}
+		else if ( mode == MODE_MATCH && s_online )
+		{
+			// online match: the server plays it, this PS4 sends the controller and shows what comes back
+			PadInput send = in;
+			if ( s_onlineAsk )
+			{
+				send = PadInput();
+				if ( in.accept ) { Online::Leave(); s_online = false; s_onlineAsk = false; StartDemo(); g_menu.BackToHome(); mode = MODE_MENU; }
+				else if ( in.back || in.options ) s_onlineAsk = false;
+			}
+			else if ( in.options ) s_onlineAsk = true;
+			if ( mode == MODE_MATCH )
+			{
+				s_camYaw = WrapAngle( s_camYaw - ( st.invertX ? -send.rx : send.rx ) * 2.2f * camK * dt );
+				s_camPitch = Clampf( s_camPitch + ( st.invertY ? -send.ry : send.ry ) * 1.2f * camK * dt, 0.25f, 1.1f );
+				Online::SendInput( send, s_camYaw );
+				Online::Pump( dt );
+				std::vector<GameEvents> evs;
+				if ( !Online::Apply( s_game, s_onlineSlot, evs ) ) OnlineCoast( s_game, dt );
+				bool ended = false;
+				for ( const GameEvents &e : evs ) { HandleEvents( e, time ); if ( e.ended ) ended = true; }
+				if ( ended )
+				{
+					Online::Leave();
+					s_online = false;
+					s_onlineAsk = false;
+					FinishMatch();
+					s_onlineResults = true;
+					mode = MODE_RESULTS;
+					Vibrate( 0, 0, 0 );
+				}
+				else if ( Online::Get().state == Online::FAILED )
+				{
+					s_online = false;
+					s_onlineAsk = false;
+					StartDemo();
+					mode = MODE_ONLINE_WAIT;   // shows what went wrong
+				}
+			}
 		}
 		else if ( mode == MODE_MATCH )
 		{
@@ -3298,8 +3460,9 @@ int main()
 			MenuAction a = g_menu.Update( in, dt, true );
 			PadInput none;
 			s_game.Update( none, dt, s_camYaw );   // keeps celebrations animating
-			if ( a == ACT_START ) { StartMatch( g_menu.next ); mode = MODE_MATCH; }
-			else if ( a == ACT_QUIT_MATCH ) { StartDemo(); mode = MODE_MENU; }
+			if ( a == ACT_START && s_onlineResults ) { StartDemo(); BeginOnline(); mode = MODE_ONLINE_WAIT; s_onlineResults = false; }
+			else if ( a == ACT_START ) { StartMatch( g_menu.next ); mode = MODE_MATCH; }
+			else if ( a == ACT_QUIT_MATCH ) { StartDemo(); mode = MODE_MENU; s_onlineResults = false; }
 		}
 		if ( s_vibeFrames > 0 && --s_vibeFrames == 0 ) Vibrate( 0, 0, 0 );
 		if ( s_vibeFrames2 > 0 && --s_vibeFrames2 == 0 ) Vibrate2( 0, 0, 0 );
@@ -3369,9 +3532,10 @@ int main()
 		}
 
 		// camera(s): one, or two side by side when two players play Bandera on the beach
-		bool split = mode != MODE_MENU && s_game.BigMap() && s_game.human >= 0 && s_game.human2 >= 0;
+		bool menuView = mode == MODE_MENU || mode == MODE_ONLINE_WAIT;
+		bool split = !menuView && s_game.BigMap() && s_game.human >= 0 && s_game.human2 >= 0;
 		auto shakeOf = [&]( int h ) { float k = s_shake[h] * s_shake[h] * 0.45f; return Vec3( ( rand() % 200 - 100 ) * 0.01f, ( rand() % 200 - 100 ) * 0.01f, ( rand() % 200 - 100 ) * 0.01f ) * k; };
-		if ( mode == MODE_MENU )
+		if ( menuView )
 		{
 			s_camYaw = WrapAngle( s_camYaw + 0.06f * dt );
 			Vec3 want = LerpV( Vec3( 0, 0.9f, 0 ), s_game.ball.pos, 0.3f );
@@ -3447,7 +3611,9 @@ int main()
 		// 2D on top
 		g_ui.Begin();
 		if ( mode == MODE_MATCH || mode == MODE_PAUSE ) g_menu.DrawHud( s_game, s_views[0].vp, s_names, time, s_viewCount > 1 ? &s_views[1].vp : nullptr );
-		if ( mode != MODE_MATCH ) g_menu.Draw( time, mode != MODE_MENU );
+		if ( mode == MODE_ONLINE_WAIT ) { g_menu.Draw( time, false ); DrawOnlineLobby( time ); }
+		else if ( mode != MODE_MATCH ) g_menu.Draw( time, mode != MODE_MENU );
+		if ( mode == MODE_MATCH && s_online && s_onlineAsk ) DrawOnlineAsk();
 		g_ui.End();
 
 		ps4glSwapBuffers();

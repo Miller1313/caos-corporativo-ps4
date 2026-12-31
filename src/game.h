@@ -38,6 +38,10 @@ struct MatchConfig
 	int char2 = -1, chair2 = -1;   // character and chair of player 2 (indices, -1 = automatic)
 	bool demo = false;          // all bots, never ends (menu background)
 	int arena = 0;
+	// online: up to 6 real players on the server; their character and chair by player index (-1 = bot)
+	bool online = false;
+	int netChar[PLAYER_COUNT] = { -1, -1, -1, -1, -1, -1 };
+	int netChair[PLAYER_COUNT] = { -1, -1, -1, -1, -1, -1 };
 };
 
 struct PadInput
@@ -184,9 +188,15 @@ struct Game
 	char banner[96] = "";
 	float bannerT = 0;
 	int bannerTeam = -1;
+	// online: which player each connection controls (-1 = left, a bot plays) and its shot charge
+	int netHuman[PLAYER_COUNT] = { -1, -1, -1, -1, -1, -1 };
+	float netCharge[PLAYER_COUNT] = {};
 
 	void Start( const MatchConfig &c );
 	GameEvents Update( const PadInput &in, float dt, float camYawForInput, const PadInput *in2 = nullptr );
+	// server: one input and camera angle per connection (slot)
+	GameEvents UpdateNet( const PadInput *ins, const float *yaws, float dt );
+	void NetLeave( int slot );
 	void HumanControl( const PadInput &in, float dt, float camYawForInput, GameEvents &ev );
 	float CdMax( int skill ) const;
 	bool IsGolden() const { return stage == 2; }
@@ -216,6 +226,8 @@ struct Game
 
 private:
 	int m_pendingKickoff = -1;
+	const PadInput *m_netIn = nullptr;
+	const float *m_netYaw = nullptr;
 	void Kickoff( int receivingTeam );
 	void MovePlayer( Player &pl, Vec3 wish, bool turbo, float dt );
 	void UpdateBot( int idx, float dt, GameEvents &ev );

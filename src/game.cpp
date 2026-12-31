@@ -52,12 +52,20 @@ void Game::Start( const MatchConfig &c )
 	human2 = -1;
 	charge2 = 0;
 	if ( !c.demo && c.human2Team >= 0 ) human2 = c.human2Team * PLAYERS_PER_TEAM + ( c.human2Team == c.humanTeam ? 1 : 0 );
+	for ( int s = 0; s < PLAYER_COUNT; s++ ) { netHuman[s] = -1; netCharge[s] = 0; }
+	if ( c.online )
+	{
+		// connection k plays player k: red 0, blue 3, red 1, blue 4...
+		human = human2 = -1;
+		for ( int s = 0; s < PLAYER_COUNT; s++ )
+			if ( c.netChar[s] >= 0 ) netHuman[s] = s;
+	}
 	m_pendingKickoff = -1;
 	for ( int i = 0; i < PLAYER_COUNT; i++ )
 	{
 		p[i] = Player();
 		p[i].team = i < PLAYERS_PER_TEAM ? TEAM_RED : TEAM_BLUE;
-		p[i].human = i == human || i == human2;
+		p[i].human = i == human || i == human2 || ( c.online && netHuman[i] == i );
 		// 1 vs 1 without bots: everybody else stays on the bench
 		if ( c.noBots && !c.demo && human2 >= 0 && !p[i].human ) { p[i].active = false; p[i].benched = true; p[i].pos = Vec3( 0, -50, 0 ); }
 	}
@@ -728,7 +736,21 @@ GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput, con
 		}
 	}
 
-	HumanControl( in, dt, camYawForInput, ev );
+	if ( cfg.online && m_netIn )
+	{
+		// every connection uses the same code as the local player: swap who "the human" is for a moment
+		int h1 = human, t1 = cfg.humanTeam;
+		float c1 = charge;
+		for ( int s = 0; s < PLAYER_COUNT; s++ )
+		{
+			if ( netHuman[s] < 0 ) continue;
+			human = netHuman[s]; charge = netCharge[s]; cfg.humanTeam = p[human].team;
+			HumanControl( m_netIn[s], dt, m_netYaw[s], ev );
+			netHuman[s] = human; netCharge[s] = charge;
+		}
+		human = h1; charge = c1; cfg.humanTeam = t1;
+	}
+	else HumanControl( in, dt, camYawForInput, ev );
 	if ( human2 >= 0 && in2 )
 	{
 		// the second controller uses the same code: swap who "the human" is for a moment
@@ -748,6 +770,26 @@ GameEvents Game::Update( const PadInput &in, float dt, float camYawForInput, con
 	Clock( dt, ev );
 	Events( dt, ev );
 	return ev;
+}
+
+GameEvents Game::UpdateNet( const PadInput *ins, const float *yaws, float dt )
+{
+	m_netIn = ins;
+	m_netYaw = yaws;
+	PadInput none;
+	GameEvents ev = Update( none, dt, 0 );
+	m_netIn = nullptr;
+	m_netYaw = nullptr;
+	return ev;
+}
+
+void Game::NetLeave( int slot )
+{
+	// whoever left is replaced by a bot
+	if ( slot < 0 || slot >= PLAYER_COUNT || netHuman[slot] < 0 ) return;
+	p[netHuman[slot]].human = false;
+	netHuman[slot] = -1;
+	netCharge[slot] = 0;
 }
 
 void Game::HumanControl( const PadInput &in, float dt, float camYawForInput, GameEvents &ev )

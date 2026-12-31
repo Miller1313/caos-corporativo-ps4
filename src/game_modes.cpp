@@ -202,6 +202,13 @@ void Game::Eliminate( int idx, int by, GameEvents &ev )
 	if ( holder == idx ) holder = -1;
 	if ( by >= 0 && p[by].team != q.team ) p[by].st.knocks++;
 	// the real player takes over a teammate that is still in
+	for ( int s = 0; s < PLAYER_COUNT; s++ )
+		if ( netHuman[s] == idx )
+		{
+			int base = q.team * PLAYERS_PER_TEAM;
+			for ( int i = base; i < base + PLAYERS_PER_TEAM; i++ )
+				if ( p[i].active && !p[i].human ) { p[idx].human = false; netHuman[s] = i; p[i].human = true; break; }
+		}
 	if ( idx == human || idx == human2 )
 	{
 		int &who = idx == human ? human : human2;

@@ -124,7 +124,7 @@ MenuAction Menu::Update( const PadInput &in, float dt, bool inMatch )
 			{
 			case 0: setupMode = 0; setupTour = false; Go( SCR_SETUP ); sel = 0; break;
 			case 1: setupMode = 2; setupTour = false; Go( SCR_SETUP ); sel = 0; break;
-			case 2: modalOnline = true; break;
+			case 2: return ACT_ONLINE;   // partidas públicas en el servidor
 			case 3: setupMode = 1; setupTour = true; Go( SCR_SETUP ); sel = 0; break;
 			case 4: Go( SCR_STORY ); break;
 			case 5: g_profile.RefreshChallenges(); Go( SCR_RETOS ); break;
@@ -772,19 +772,19 @@ void Menu::DrawHome( float time )
 	}
 	static const char *items[9] = { "PARTIDA RÁPIDA", "MULTIJUGADOR LOCAL", "ONLINE", "TORNEO", "MODO HISTORIA", "RETOS", "TIENDA", "PERFIL", "AJUSTES" };
 	static const char *subs[9] = { "3 vs 3 contra bots: elige deporte, escenario y reglas", "Con dos controles: contra tu hermano o juntos contra los bots",
-								   "Jugar por internet (llega pronto)", "Tres partidos seguidos: gana quien sume más puntos",
+								   "Partidas públicas por internet: hasta 6 jugadores, los bots llenan los puestos", "Tres partidos seguidos: gana quien sume más puntos",
 								   "Doce departamentos hasta enfrentar al CEO", "Retos diarios y semanales con premios",
 								   "Personajes, sillas, efectos de gol y estelas", "Tus estadísticas, tu liga y tus logros", "Cámara, vibración, eventos y más" };
 	for ( int i = 0; i < 9; i++ )
 	{
 		float y = 340 + i * 68;
 		float slide = Clampf( anim * 4 - i * 0.1f, 0, 1 );
-		Tile( 96 - ( 1 - slide ) * 60, y, 540, 58, sel == i, items[i], nullptr, i != 2, 29 );
+		Tile( 96 - ( 1 - slide ) * 60, y, 540, 58, sel == i, items[i], nullptr, true, 29 );
 		if ( i == 2 )
 		{
 			float bx = 96 - ( 1 - slide ) * 60 + 540 - 200;
 			u.Round( bx, y + 14, 170, 30, 15, sel == i ? Col( 0.1f, 0.06f, 0.02f, 0.85f ) : Col( 0.25f, 0.5f, 1.0f, 0.25f ) );
-			u.Text( bx + 85, y + 35, 15, sel == i ? C::Accent : C::Cyan, "PRÓXIMAMENTE", CENTER, DISPLAY, false );
+			u.Text( bx + 85, y + 35, 15, sel == i ? C::Accent : C::Cyan, "NUEVO · PÚBLICO", CENTER, DISPLAY, false );
 		}
 		if ( i == 1 )
 		{

@@ -1,0 +1,4 @@
+# Servidor online de Caos Corporativo.
+# Cambia la línea de abajo por la IP PÚBLICA de tu máquina de Oracle Cloud (ejemplo: 129.80.12.34)
+# Puedes agregar el puerto así: 129.80.12.34:7777   (si no pones puerto se usa 7777)
+PON_AQUI_LA_IP
